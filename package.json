@@ -1,7 +1,10 @@
 {
-  "name": "typescript-node-starter",
-  "version": "0.0.3",
+  "name": "logachu",
+  "version": "0.0.1",
+  "description": "Logachu is a yet another logger.",
   "main": "src/index.ts",
+  "repository": "https://github.com/furkanalptokac/logachu",
+  "author": "Furkan Alp Tokaç <furkanalptokac@gmail.com>",
   "license": "MIT",
   "scripts": {
     "start": "yarn build && node build/src/index.js",
