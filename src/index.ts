@@ -1,8 +1,3 @@
-export const logger = (text: string) => {
-  const log = `Hello, ${text}.`;
-  console.log(log);
+import Logachu from './logachu';
 
-  return log;
-};
-
-logger('TypeScript');
+export { Logachu as logachu };

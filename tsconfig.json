@@ -1,18 +1,18 @@
 {
   "compilerOptions": {
-    "target": "es5",
-    "module": "commonjs",
-    "lib": ["es6"],
+    "target": "es2015",
+    "module": "esnext",
+    "moduleResolution": "node",
+    "declaration": true,
+    "lib": ["es2017"],
     "allowJs": true,
-    "outDir": "./build",
-    "rootDir": "./",
+    "outDir": "./dist/types",
+    "rootDir": "./src",
     "strict": true,
     "noImplicitAny": true,
     "esModuleInterop": true,
     "resolveJsonModule": true
   },
-  "exclude": [
-    "jest.config.ts",
-    "*.test.ts"
-  ]
+  "include": ["src/**/*", "rollup.config.ts"],
+  "exclude": ["test", "jest.config.ts", "node_modules", "coverage", "dist"]
 }

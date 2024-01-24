@@ -2,14 +2,24 @@
   "name": "logachu",
   "version": "0.0.1",
   "description": "Logachu is a yet another logger.",
-  "main": "src/index.ts",
+  "main": "./src/index.ts",
+  "types": "types",
   "repository": "https://github.com/furkanalptokac/logachu",
   "author": "Furkan Alp Tokaç <furkanalptokac@gmail.com>",
   "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "start": "yarn build && node build/src/index.js",
     "start:dev": "nodemon",
-    "build": "rimraf ./build && tsc",
+    "build": "tsup --config tsup.config.ts",
+    "build:logachu": "yarn prepare-build && yarn build && yarn generate-types && yarn prepare-pkg",
+    "generate-types": "tsc --emitDeclarationOnly --declaration",
+    "compile": "tsc -b ./tsconfig.cjs.json ./tsconfig.esm.json ./tsconfig.types.json",
+    "prepare-pkg": "node ./scripts/after-build.js",
+    "prepare-build": "rimraf ./dist",
     "prepare": "husky install",
     "lint": "eslint . --ext .ts",
     "prettier-format": "prettier --config .prettierrc 'src/**/*.ts' --write",
@@ -20,6 +30,8 @@
     "@types/node": "^20.11.5",
     "@typescript-eslint/eslint-plugin": "^6.19.1",
     "@typescript-eslint/parser": "^6.19.1",
+    "cross-env": "^7.0.3",
+    "cz-conventional-changelog": "^3.3.0",
     "eslint": "^8.56.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.1.3",
@@ -30,6 +42,16 @@
     "rimraf": "^5.0.5",
     "ts-jest": "^29.1.2",
     "ts-node": "^10.9.2",
+    "tsup": "^8.0.1",
     "typescript": "^5.3.3"
+  },
+  "exports": {
+    "import": "./esm/index.js",
+    "require": "./cjs/index.cjs"
+  },
+  "config": {
+    "commitizen": {
+      "path": "./node_modules/cz-conventional-changelog"
+    }
   }
 }
