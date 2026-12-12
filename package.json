@@ -23,7 +23,7 @@
     "prepare": "husky install",
     "lint": "eslint . --ext .ts",
     "prettier-format": "prettier --config .prettierrc 'src/**/*.ts' --write",
-    "test": "jest --coverage"
+    "test": "yarn build && jest --coverage"
   },
   "devDependencies": {
     "@types/jest": "^29.5.11",
@@ -46,6 +46,7 @@
     "typescript": "^5.3.3"
   },
   "exports": {
+    "types": "./types/index.d.ts",
     "import": "./esm/index.js",
     "require": "./cjs/index.cjs"
   },
