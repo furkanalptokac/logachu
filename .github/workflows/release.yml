@@ -3,11 +3,17 @@ name: GitHub Release
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (for example v0.1.0)
+        required: true
+        type: string
 
 permissions:
   contents: write
 
-concurrency: release-${{ github.ref }}
+concurrency: release-${{ inputs.tag || github.ref_name }}
 
 jobs:
   release:
@@ -15,29 +21,33 @@ jobs:
     timeout-minutes: 15
     env:
       HUSKY: '0'
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - name: Validate tag
+        run: '[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
       - name: Check release version
         run: |
-          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
-          test -s "releases/$GITHUB_REF_NAME.md"
+          test "$RELEASE_TAG" = "v$(node -p "require('./package.json').version")"
+          test -s "releases/$RELEASE_TAG.md"
       - run: yarn install --frozen-lockfile
       - run: yarn release:check
       - name: Pack and checksum
         run: |
           npm pack ./dist --pack-destination "$RUNNER_TEMP"
           cd "$RUNNER_TEMP"
-          sha256sum "logachu-${GITHUB_REF_NAME#v}.tgz" > SHA256SUMS
+          sha256sum "logachu-${RELEASE_TAG#v}.tgz" > SHA256SUMS
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "Logachu $GITHUB_REF_NAME" \
-            --notes-file "releases/$GITHUB_REF_NAME.md" \
-            "$RUNNER_TEMP/logachu-${GITHUB_REF_NAME#v}.tgz" "$RUNNER_TEMP/SHA256SUMS"
+          gh release create "$RELEASE_TAG" --verify-tag \
+            --title "Logachu $RELEASE_TAG" \
+            --notes-file "releases/$RELEASE_TAG.md" \
+            "$RUNNER_TEMP/logachu-${RELEASE_TAG#v}.tgz" "$RUNNER_TEMP/SHA256SUMS"
