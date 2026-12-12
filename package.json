@@ -1,29 +1,32 @@
 {
   "name": "logachu",
-  "version": "0.0.1",
-  "description": "Logachu is a yet another logger.",
-  "main": "./src/index.ts",
-  "types": "types",
-  "repository": "https://github.com/furkanalptokac/logachu",
-  "author": "Furkan Alp Tokaç <furkanalptokac@gmail.com>",
+  "version": "0.1.0",
+  "description": "Node.js logging with per-transport levels, automatic configuration, file rotation and gzip retention.",
+  "main": "./dist/index.cjs",
+  "types": "./dist/index.d.mts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/furkanalptokac/logachu.git"
+  },
+  "author": "Furkan Alp Tokaç <furkan@furkanalp.com>",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=18.0.0"
   },
   "scripts": {
-    "start": "yarn build && node build/src/index.js",
+    "start": "yarn build && node dist/index.mjs",
     "start:dev": "nodemon",
-    "build": "tsup --config tsup.config.ts",
-    "build:logachu": "yarn prepare-build && yarn build && yarn generate-types && yarn prepare-pkg",
-    "generate-types": "tsc --emitDeclarationOnly --declaration",
-    "compile": "tsc -b ./tsconfig.cjs.json ./tsconfig.esm.json ./tsconfig.types.json",
-    "prepare-pkg": "node ./scripts/after-build.js",
-    "prepare-build": "rimraf ./dist",
+    "build": "tsdown && node scripts/after-build.js",
+    "build:logachu": "cross-env NODE_ENV=production yarn build",
+    "compile": "tsc --noEmit",
     "prepare": "husky install",
     "lint": "eslint . --ext .ts",
     "prettier-format": "prettier --config .prettierrc 'src/**/*.ts' --write",
-    "test": "yarn build && jest --coverage"
+    "test": "yarn check:size && jest --coverage",
+    "test:stress": "yarn build:logachu && node scripts/stress.mjs",
+    "check:size": "yarn build:logachu && node scripts/check-size.js",
+    "release:check": "yarn lint && yarn compile && yarn test --runInBand && node scripts/stress.mjs && npm publish ./dist --dry-run --access public --registry=https://registry.npmjs.org/ --offline"
   },
   "devDependencies": {
     "@types/jest": "^29.5.11",
@@ -42,17 +45,35 @@
     "rimraf": "^5.0.5",
     "ts-jest": "^29.1.2",
     "ts-node": "^10.9.2",
-    "tsup": "^8.0.1",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "tsdown": "0.23.10"
   },
   "exports": {
-    "types": "./types/index.d.ts",
-    "import": "./esm/index.js",
-    "require": "./cjs/index.cjs"
+    "import": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "require": {
+      "types": "./dist/index.d.cts",
+      "default": "./dist/index.cjs"
+    }
   },
   "config": {
     "commitizen": {
       "path": "./node_modules/cz-conventional-changelog"
     }
-  }
+  },
+  "private": true,
+  "homepage": "https://github.com/furkanalptokac/logachu#readme",
+  "bugs": {
+    "url": "https://github.com/furkanalptokac/logachu/issues"
+  },
+  "keywords": [
+    "logger",
+    "logging",
+    "nodejs",
+    "typescript",
+    "log-rotation",
+    "gzip"
+  ]
 }

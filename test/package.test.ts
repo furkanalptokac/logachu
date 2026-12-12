@@ -1,53 +1,292 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
+import { gunzipSync } from 'node:zlib';
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
-describe.each(['esm', 'cjs'])('%s bundle', (format) => {
-  const esm = format === 'esm';
-  const entry = join(
-    __dirname,
-    '../dist',
-    esm ? 'esm/index.js' : 'cjs/index.cjs'
+let app: string;
+
+beforeAll(async () => {
+  app = await mkdtemp(join(tmpdir(), 'logachu-consumer-'));
+  await writeFile(
+    join(app, 'package.json'),
+    '{"private":true,"type":"module"}'
   );
+  const archive = execFileSync(
+    'npm',
+    ['pack', '--silent', '--pack-destination', app],
+    { cwd: resolve(__dirname, '../dist'), encoding: 'utf8' }
+  ).trim();
+  execFileSync(
+    'npm',
+    ['install', '--offline', '--no-audit', '--no-fund', './' + archive],
+    { cwd: app }
+  );
+}, 30000);
 
-  test.each(['js', 'ts'])(
-    'loads .%s config and writes filtered logs',
-    async (ext) => {
-      const cwd = await mkdtemp(join(tmpdir(), 'logachu-'));
-      try {
-        await writeFile(join(cwd, 'package.json'), '{"type":"module"}');
-        await writeFile(
-          join(cwd, 'logachu.config.' + ext),
-          `
-        const level${ext === 'ts' ? ': string' : ''} = 'warn';
-        export default { level, transports: [{ type: 'file' }] };
-      `
-        );
-        const source = esm
-          ? 'import Logachu from ' + JSON.stringify(entry)
-          : 'const { default: Logachu } = require(' +
-            JSON.stringify(entry) +
-            ')';
-        // Wait for Node to drain pending file writes before reading the log.
-        execFileSync(
-          process.execPath,
-          [
-            esm ? '--input-type=module' : '--input-type=commonjs',
-            '-e',
-            `${source};
-        Logachu.fromConfig().then(logger => {
-          logger.info('hidden');
-          logger.warn('visible');
-        });`,
-          ],
-          { cwd }
-        );
-        const log = await readFile(join(cwd, 'logs/logachu.log'), 'utf8');
-        expect(log).toMatch(/^\[.+?\] WARN: visible\n$/);
-      } finally {
-        await rm(cwd, { recursive: true, force: true });
+afterAll(async () => {
+  if (app) await rm(app, { recursive: true, force: true });
+});
+
+test.each(['README.md', 'LICENSE'])('ships the current %s', async (file) => {
+  const installed = await readFile(
+    join(app, 'node_modules/logachu', file),
+    'utf8'
+  );
+  expect(installed).toBe(
+    await readFile(resolve(__dirname, '..', file), 'utf8')
+  );
+});
+
+function run(file: string) {
+  return execFileSync(process.execPath, [file], { cwd: app, encoding: 'utf8' });
+}
+
+test('TypeScript consumers can import and require the installed package without runtime dependencies', async () => {
+  await writeFile(
+    join(app, 'consumer.mts'),
+    `
+    import Logachu, { loadConfig, logachu, logger as shared, defineConfig, type LogLevel } from 'logachu';
+    const config = defineConfig({ level: 'debug', transports: [{ type: 'console' }] });
+    shared.info('shared');
+    const level: LogLevel = (await loadConfig()).level;
+    if (logachu !== Logachu) throw new Error('Alias mismatch');
+    const logger: Logachu = Logachu();
+    logger.info(level);
+    logachu(config).debug('inline');
+  `
+  );
+  await writeFile(
+    join(app, 'consumer.cts'),
+    `
+    import api = require('logachu');
+    const logger = api.default();
+    logger.info(logger.level);
+    api.logachu({ level: 'debug' }).debug('inline');
+  `
+  );
+  execFileSync(
+    process.execPath,
+    [
+      require.resolve('typescript/bin/tsc'),
+      '--strict',
+      '--module',
+      'NodeNext',
+      '--target',
+      'ES2022',
+      'consumer.mts',
+      'consumer.cts',
+    ],
+    { cwd: app, stdio: 'inherit' }
+  );
+  for (const file of ['consumer.mjs', 'consumer.cjs']) {
+    const output = run(file);
+    expect(output).toContain('INFO: info');
+    expect(output).toContain('DEBUG: inline');
+  }
+}, 30000);
+
+describe.each(['json', 'js', 'ts'])('.%s config', (ext) => {
+  beforeAll(async () => {
+    await writeFile(
+      join(app, 'logachu.config.' + ext),
+      ext === 'json'
+        ? JSON.stringify({ level: 'warn', transports: [{ type: 'file' }] })
+        : `
+      import { defineConfig } from 'logachu';
+      const level${ext === 'ts' ? ': "warn"' : ''} = 'warn';
+      export default defineConfig({ level, transports: [{ type: 'file' }] });
+    `
+    );
+  });
+  afterAll(async () => {
+    await rm(join(app, 'logachu.config.' + ext), { force: true });
+  });
+
+  test.each(['mjs', 'cjs'])(
+    'filters file logs via .%s entry',
+    async (format) => {
+      const source =
+        format === 'mjs'
+          ? "import logachu, { logger } from 'logachu'"
+          : "const { logachu, logger } = require('logachu')";
+      const file = 'logger.' + format;
+      await writeFile(
+        join(app, file),
+        `${source};
+      async function main() {
+        if (logachu().level !== 'warn' || logger.level !== 'warn') throw Error('Config ignored');
+        logger.info('hidden');
+        logger.warn('visible');
+        await logger.flush();
       }
+      main();`
+      );
+      run(file);
+      const log = join(app, 'logs/logachu.log');
+      expect(await readFile(log, 'utf8')).toMatch(/^\[.+?\] WARN: visible\n$/);
+      await rm(log);
     }
   );
+});
+
+test('prioritizes JS over TS and JSON in both APIs', async () => {
+  const dir = await mkdtemp(join(app, 'priority-'));
+  await writeFile(join(dir, 'logachu.config.json'), '{"level":"debug"}');
+  await writeFile(
+    join(dir, 'logachu.config.ts'),
+    "export default {level:'error'};"
+  );
+  await writeFile(
+    join(dir, 'logachu.config.js'),
+    "export default {level:'warn'};"
+  );
+  await writeFile(
+    join(dir, 'check.mjs'),
+    `
+    import logachu from 'logachu';
+    import { fileURLToPath } from 'node:url';
+    process.chdir(fileURLToPath(new URL('.', import.meta.url)));
+    console.log(logachu().level, (await logachu.fromConfig()).level);
+  `
+  );
+  expect(run(join(dir, 'check.mjs')).trim()).toBe('warn warn');
+});
+
+test('shares one lazy logger across ESM and CommonJS imports', async () => {
+  await writeFile(
+    join(app, 'logachu.config.js'),
+    `
+    globalThis.loaded = (globalThis.loaded ?? 0) + 1;
+    export default { level: 'error' };
+  `
+  );
+  try {
+    await writeFile(
+      join(app, 'shared.mjs'),
+      `
+      import { createRequire } from 'node:module';
+      import { logger, logachu } from 'logachu';
+      const other = createRequire(import.meta.url)('logachu').logger;
+      if (globalThis.loaded || logger !== other) throw Error('Eager or duplicate logger');
+      if (logger.level !== 'error') throw Error('Missing config');
+      logger.level = 'debug';
+      if (logachu().level !== 'error' || globalThis.loaded !== 1) throw Error('Incorrect cache');
+      other.debug('shared');
+    `
+    );
+    expect(run('shared.mjs')).toContain('DEBUG: shared');
+  } finally {
+    await rm(join(app, 'logachu.config.js'));
+  }
+});
+
+test('can explicitly await a JS config with top-level await', async () => {
+  const dir = await mkdtemp(join(app, 'async-'));
+  await writeFile(
+    join(dir, 'logachu.config.js'),
+    "export default await Promise.resolve({ level: 'error' });"
+  );
+  await writeFile(
+    join(dir, 'check.mjs'),
+    `
+    import logachu from 'logachu';
+    import { fileURLToPath } from 'node:url';
+    const logger = await logachu.fromConfig({ cwd: fileURLToPath(new URL('.', import.meta.url)) });
+    console.log(logger.level);
+  `
+  );
+  expect(run(join(dir, 'check.mjs')).trim()).toBe('error');
+});
+
+test('loads a TypeScript config when native stripping is disabled', async () => {
+  const dir = await mkdtemp(join(app, 'fallback-'));
+  await symlink(
+    dirname(require.resolve('typescript/package.json')),
+    join(app, 'node_modules/typescript'),
+    'junction'
+  );
+  try {
+    await writeFile(
+      join(dir, 'logachu.config.ts'),
+      `
+      import { defineConfig } from 'logachu';
+      const level: 'debug' = 'debug';
+      export default defineConfig({level});
+    `
+    );
+    const output = execFileSync(
+      process.execPath,
+      [
+        '--no-experimental-strip-types',
+        '-e',
+        "require('logachu').logger.debug('fallback')",
+      ],
+      { cwd: dir, encoding: 'utf8' }
+    );
+    expect(output).toContain('DEBUG: fallback');
+  } finally {
+    await rm(join(app, 'node_modules/typescript'), { force: true });
+  }
+});
+
+test('installed package resumes a rotated file across process restarts', async () => {
+  const cwd = await mkdtemp(join(app, 'rotate-'));
+  await writeFile(
+    join(cwd, 'logachu.config.json'),
+    JSON.stringify({
+      name: 'app-name',
+      transports: [
+        {
+          type: 'file',
+          path: 'logs',
+          filename: '{name}-logs-{index}.log',
+          rotation: { maxLines: 1000, maxSize: '10MB' },
+          retention: { maxFiles: 3, compress: true },
+        },
+      ],
+    })
+  );
+  const source = `
+    import {logger} from 'logachu';
+    for(let i=0; i<501; i++) logger.info(String(i));
+    await logger.flush();
+  `;
+  for (let n = 0; n < 2; n++)
+    execFileSync(process.execPath, ['--input-type=module', '-e', source], {
+      cwd,
+    });
+  const archive = await readFile(join(cwd, 'logs/app-name-logs-1.log.gz'));
+  expect(gunzipSync(archive).toString().trim().split('\n')).toHaveLength(1000);
+  expect(
+    (await readFile(join(cwd, 'logs/app-name-logs-2.log'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => line.split('INFO: ')[1])
+  ).toEqual(['499', '500']);
+});
+
+test('concurrent worker processes use separate file series', async () => {
+  const cwd = await mkdtemp(join(app, 'workers-'));
+  const source = `
+    const {logachu} = require('logachu');
+    const logger=logachu({transports:[{type:'file',path:'logs',filename:'worker-{pid}-{index}.log',rotation:{maxLines:1000}}]});
+    for(let i=1;i<=1001;i++) logger.info(String(i));
+    logger.flush().then(()=>console.log(process.pid));
+  `;
+  const workers = await Promise.all(
+    [1, 2].map(() =>
+      promisify(execFile)(process.execPath, ['-e', source], { cwd })
+    )
+  );
+  for (const { stdout } of workers) {
+    const prefix = join(cwd, 'logs', 'worker-' + stdout.trim());
+    expect(
+      (await readFile(prefix + '-1.log', 'utf8')).trim().split('\n')
+    ).toHaveLength(1000);
+    expect(await readFile(prefix + '-2.log', 'utf8')).toMatch(
+      /^\[.+\] INFO: 1001\n$/
+    );
+  }
 });

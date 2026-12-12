@@ -1,5 +1,5 @@
 import Logachu, { loadConfig, logachu } from '../src';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -36,4 +36,105 @@ test('filters lower levels and includes metadata', async () => {
   logger.level = 'debug';
   logger.debug('visible');
   expect(output).toHaveBeenCalledTimes(2);
+});
+
+test('creates independent loggers synchronously from inline options', () => {
+  const output = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const logger = logachu({ level: 'debug' });
+  logger.debug('visible');
+  logachu().debug('hidden');
+  expect(output).toHaveBeenCalledTimes(1);
+  expect(output).toHaveBeenCalledWith(
+    expect.stringContaining('DEBUG: visible')
+  );
+});
+
+test('rejects invalid inline options before returning a logger', () => {
+  expect(() => logachu({ transports: [] })).toThrow('At least one transport');
+});
+
+test('caches JSON defaults, applies partial overrides and isolates instances', async () => {
+  const file = join(cwd, 'logachu.config.json');
+  await writeFile(
+    file,
+    JSON.stringify({ level: 'error', transports: [{ type: 'file' }] })
+  );
+  const first = logachu();
+  expect(first.level).toBe('error');
+  first.level = 'info';
+  await rm(file);
+  expect(logachu().level).toBe('error');
+  const logger = logachu({ level: 'debug' });
+  logger.debug('overridden');
+  await logger.flush();
+  expect(await readFile(join(cwd, 'logs/logachu.log'), 'utf8')).toContain(
+    'DEBUG: overridden'
+  );
+});
+
+test('loads JSON relative to the specified directory', async () => {
+  const dir = await mkdtemp(join(cwd, 'app-'));
+  await writeFile(
+    join(dir, 'logachu.config.json'),
+    JSON.stringify({ transports: [{ type: 'file', path: './service.log' }] })
+  );
+  const logger = await logachu.fromConfig({ cwd: dir });
+  logger.info('service');
+  await logger.flush();
+  expect(await readFile(join(dir, 'service.log'), 'utf8')).toContain(
+    'INFO: service'
+  );
+});
+
+test.each([
+  ['{', 'Invalid JSON'],
+  ['{"level":"verbose"}', 'Invalid level'],
+  ['{"transports":[{"type":"file","path":false}]}', 'Invalid file path'],
+  ['{"transports":[{"type":"network"}]}', 'Unknown transport'],
+])('rejects invalid config %s', async (source, message) => {
+  await writeFile(join(cwd, 'logachu.config.json'), source);
+  expect(() => logachu()).toThrow(message);
+  await expect(loadConfig()).rejects.toThrow(message);
+});
+
+test('keeps file writes ordered across overlapping bursts', async () => {
+  const path = join(cwd, 'burst.log');
+  const logger = logachu({ transports: [{ type: 'file', path }] });
+  for (let i = 0; i < 5000; i++) {
+    logger.info(String(i));
+    if (i % 100 === 0) await Promise.resolve();
+  }
+  await logger.flush();
+  const lines = (await readFile(path, 'utf8')).trim().split('\n');
+  expect(lines.map((line) => Number(line.split('INFO: ')[1]))).toEqual(
+    Array.from({ length: 5000 }, (_, i) => i)
+  );
+});
+
+test('flush reports a failed destination after other files finish', async () => {
+  const warn = jest
+    .spyOn(process, 'emitWarning')
+    .mockImplementation(() => undefined);
+  const good = join(cwd, 'good.log');
+  const logger = logachu({
+    transports: [
+      { type: 'file', path: cwd },
+      { type: 'file', path: good },
+    ],
+  });
+  logger.info('test');
+  await expect(logger.flush()).rejects.toThrow();
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(await readFile(good, 'utf8')).toContain('INFO: test');
+});
+
+test('reports queue overflow and recovers for the next batch', async () => {
+  jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+  const path = join(cwd, 'bounded.log');
+  const logger = logachu({ transports: [{ type: 'file', path }] });
+  logger.info('x'.repeat(4 * 1024 * 1024));
+  await expect(logger.flush()).rejects.toThrow('queue full');
+  logger.info('recovered');
+  await logger.flush();
+  expect(await readFile(path, 'utf8')).toContain('INFO: recovered');
 });

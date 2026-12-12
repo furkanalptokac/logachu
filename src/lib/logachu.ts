@@ -1,24 +1,41 @@
 import { version } from '../../package.json';
-import { appendFile } from 'node:fs/promises';
-import type { LogLevel, Meta } from '../types';
-import { loadConfig as load, type ResolvedConfig } from './utils/loader';
+import { FileWriter } from './utils/file-writer';
+import type { LogachuConfig, LogLevel, Meta } from '../types';
+import {
+  loadConfig as load,
+  localConfig,
+  type LoadOptions,
+  type ResolvedConfig,
+} from './utils/loader';
 import { LEVEL_ORDER } from '../constants';
-import { ensureDirFor, formatText, writeConsole } from './utils';
+import { formatText, writeConsole } from './utils';
 
 export class Logachu {
-  private cfg: ResolvedConfig;
+  level: LogLevel;
+  #outputs: { level?: LogLevel; writer?: FileWriter; colorize?: boolean }[];
 
   private constructor(cfg: ResolvedConfig) {
-    this.cfg = cfg;
+    this.level = cfg.level;
+    this.#outputs = cfg.transports.map((t) =>
+      t.type === 'console'
+        ? t
+        : { level: t.level, writer: new FileWriter(t, cfg.name ?? 'logachu') }
+    );
   }
 
-  static async fromConfig(): Promise<Logachu> {
-    const cfg = await load();
-    return new Logachu(cfg);
+  static create(options: LogachuConfig = {}): Logachu {
+    return new Logachu(localConfig(options));
   }
 
-  static async loadConfig(): Promise<ResolvedConfig> {
-    return load();
+  static async fromConfig(options?: LoadOptions): Promise<Logachu> {
+    return new Logachu(await load(options));
+  }
+
+  async flush(): Promise<void> {
+    const errors = await Promise.all(
+      this.#outputs.map(({ writer }) => writer?.flush())
+    );
+    for (const error of errors) if (error) throw error;
   }
 
   static greet(): string {
@@ -27,45 +44,30 @@ export class Logachu {
     return msg;
   }
 
-  get level(): LogLevel {
-    return this.cfg.level;
-  }
-
-  set level(lvl: LogLevel) {
-    this.cfg.level = lvl;
-  }
-
   debug(message: string, meta?: Meta): void {
-    this._log('debug', message, meta);
+    this.#log('debug', message, meta);
   }
 
   info(message: string, meta?: Meta): void {
-    this._log('info', message, meta);
+    this.#log('info', message, meta);
   }
 
   warn(message: string, meta?: Meta): void {
-    this._log('warn', message, meta);
+    this.#log('warn', message, meta);
   }
 
   error(message: string, meta?: Meta): void {
-    this._log('error', message, meta);
+    this.#log('error', message, meta);
   }
 
-  private _log(level: LogLevel, message: string, meta?: Meta): void {
-    if (LEVEL_ORDER[level] < LEVEL_ORDER[this.cfg.level]) return;
-    const time = new Date().toISOString();
-    const payload = formatText(time, level, message, meta);
-
-    for (const t of this.cfg.transports) {
-      if (t.type === 'console') {
-        writeConsole(level, payload);
-      } else if (t.type === 'file') {
-        void ensureDirFor(t.path)
-          .then(() => appendFile(t.path, payload + '\n'))
-          .catch(() => {
-            // swallow write errors to avoid crashing apps
-          });
-      }
+  #log(level: LogLevel, message: string, meta?: Meta): void {
+    let payload: string | undefined;
+    for (const output of this.#outputs) {
+      if (LEVEL_ORDER[level] < LEVEL_ORDER[output.level ?? this.level])
+        continue;
+      payload ??= formatText(new Date().toISOString(), level, message, meta);
+      if (output.writer) output.writer.write(payload);
+      else writeConsole(level, payload, output.colorize);
     }
   }
 }

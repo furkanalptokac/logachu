@@ -1,38 +1,328 @@
 # Logachu
 
-Yet another logger with simple, optional config.
+Logachu is a logging library for Node.js. It runs inside your application and
+writes timestamped messages to the console, a file, or both.
 
-Configuration discovery (project root):
+Import the shared logger wherever you need it. With the default settings,
+Logachu writes `info`, `warn`, and `error` messages to the console.
 
-- `logachu.config.js`
-- `logachu.config.ts` (requires `typescript` at runtime)
+```ts
+import { logger } from 'logachu';
 
-Example (logachu.config.js):
+logger.info('Import complete', { rows: 240, skipped: 3 });
+```
+
+```text
+[2026-12-12T09:15:42.031Z] INFO: Import complete {"rows":240,"skipped":3}
+```
+
+[Install](#install) · [Log levels](#log-levels) · [Configuration](#configuration) · [File output](#file-output) · [Rotation](#rotation-and-retention) · [API](#api)
+
+## Install
+
+**Runtime** — Node.js 18 or later, with ES modules or CommonJS.
+
+Choose your package manager.
+
+**npm**
+
+```sh
+npm install logachu
+```
+
+**Yarn**
+
+```sh
+yarn add logachu
+```
+
+**pnpm**
+
+```sh
+pnpm add logachu
+```
+
+## CommonJS
+
+For CommonJS, use the same shared logger through `require`.
 
 ```js
-export default {
-  level: 'info',
+const { logger } = require('logachu');
+
+logger.info('Import complete', { rows: 240, skipped: 3 });
+```
+
+## Log levels
+
+The configured level is the default minimum severity for each destination. At the default
+level of `info`, the first call below is skipped.
+
+```ts
+import { logger } from 'logachu';
+
+logger.debug('Reading batch', { batch: 4 });
+logger.info('Batch processed', { rows: 100 });
+logger.warn('Skipped duplicate row', { row: 17 });
+logger.error('Import failed', { reason: 'Missing required column' });
+```
+
+| Minimum level | Messages written |
+| --- | --- |
+| `debug` | Debug, info, warnings, and errors |
+| `info` (default) | Info, warnings, and errors |
+| `warn` | Warnings and errors |
+| `error` | Errors only |
+
+Console output sends `debug` and `info` to stdout, and `warn` and `error`
+to stderr. All destinations use the same text format and UTC timestamps.
+
+The optional second argument adds metadata to a message. Logachu serializes
+it with `JSON.stringify`. Pass only fields you intend to record. Logachu does
+not redact secrets, and circular references or `BigInt` values can throw.
+
+## Configuration
+
+Put **one** configuration file in the directory where you start Node.js.
+The shared logger loads it on first use. If several files exist, the first
+match wins.
+
+| Priority | File | Format |
+| --- | --- | --- |
+| 1 | `logachu.config.js` | ES module or CommonJS, following your project's module type |
+| 2 | `logachu.config.ts` | TypeScript with a default export |
+| 3 | `logachu.config.json` | Plain JSON |
+
+The synchronous API caches the lookup, including a missing file. Restart
+the process after editing the configuration. Invalid levels and transports
+raise an error during initialization.
+
+### TypeScript or ES modules
+
+Save this as `logachu.config.ts` or as `logachu.config.js` in an ES module
+project. The optional `defineConfig` helper provides editor suggestions and
+type checking in TypeScript.
+
+```ts
+import { defineConfig } from 'logachu';
+
+export default defineConfig({
+  level: 'debug',
   transports: [
     { type: 'console' },
-    // If omitted, path defaults to ./logs/logachu.log
-    { type: 'file' },
+    { type: 'file', path: './logs/import.log' },
   ],
+});
+```
+
+With this configuration, `logger.debug('Reading batch')` writes to both
+the console and `logs/import.log`. You can keep the same logger imports
+throughout your application.
+
+### CommonJS
+
+In a CommonJS project, use `module.exports` in `logachu.config.js`.
+
+```js
+module.exports = {
+  level: 'warn',
+  transports: [{ type: 'console' }],
 };
 ```
 
-If no config file is present, Logachu uses safe defaults: `level: 'info'` and a single `console` transport (no files written).
+### JSON
 
-Usage:
+To write only errors to a file, save this as `logachu.config.json`.
+
+```json
+{
+  "level": "error",
+  "transports": [{ "type": "file", "path": "./logs/errors.log" }]
+}
+```
+
+### Loading JavaScript and TypeScript
+
+JavaScript and TypeScript configuration files execute as application code.
+Start Logachu in a trusted working directory and avoid using the logger
+inside its own configuration.
+
+- For synchronous loading, export a plain object. On Node.js 18, install
+  `typescript` at runtime for ES module or TypeScript configurations.
+  Node.js 24 can load TypeScript with erasable types directly. Other syntax
+  or module formats may still require `npm install typescript`.
+- For a JavaScript config that uses top-level `await`, initialize an
+  independent logger with `await logachu.fromConfig()`. Use that instance
+  throughout the application.
+
+## Independent loggers
+
+Use the shared `logger` when several modules write to the same destinations.
+Call `logachu(options)` when a task needs its own level or output file.
 
 ```ts
-import Logachu, { loadConfig } from 'logachu';
+import logachu from 'logachu';
 
-// auto-loads config from project root
-const logger = await Logachu.fromConfig();
+const report = logachu({
+  level: 'info',
+  transports: [{ type: 'file', path: './logs/reports.log' }],
+});
 
-logger.info('Server started', { port: 3000 });
-logger.error('Boom', { code: 'E_FAIL' });
-
-// or load config separately
-const cfg = await loadConfig();
+report.info('Report generated', { pages: 12 });
+await report.flush();
 ```
+
+Inline options override the corresponding file settings. A supplied
+`transports` array replaces the entire list and must contain at least one
+destination. Changing `report.level` affects only that instance.
+
+## File output
+
+A file transport appends to `./logs/logachu.log` unless you specify a
+`path`. Relative paths resolve against the config directory, or the working
+directory for inline options. Logachu creates missing parent directories.
+
+Writes are asynchronous and batched in order per file transport. Use one
+logger per file when ordering matters. Separate instances and processes
+have independent queues.
+
+### Rotation and retention
+
+To write 1,000 records per file, set `rotation.maxLines`. With a
+`filename` template, `path` is the directory. Without a template, `path`
+is a complete file path and Logachu adds a numeric suffix when rotating.
+
+```ts
+import { defineConfig } from 'logachu';
+
+export default defineConfig({
+  name: 'app-name',
+  level: 'info',
+  transports: [
+    { type: 'console', level: 'debug', colorize: true },
+    {
+      type: 'file',
+      path: './logs',
+      filename: '{name}-logs-{index}.log',
+      rotation: { maxLines: 1000 },
+    },
+    { type: 'file', level: 'error', path: './logs/errors.log' },
+  ],
+});
+```
+
+The console shows every level with ANSI colors. The numbered files receive
+`info` and above. Errors also go to `errors.log`. A transport's explicit
+level overrides the logger level, even when the logger level changes.
+
+| Record in the numbered series | Output |
+| --- | --- |
+| 1–1,000 | `logs/app-name-logs-1.log` |
+| 1,001–2,000 | `logs/app-name-logs-2.log` |
+| 2,001 | `logs/app-name-logs-3.log` |
+
+To limit both disk use and file age, replace the numbered file transport
+with the following object.
+
+```ts
+{
+  type: 'file',
+  path: './logs',
+  filename: '{name}-{date}-{index}.log',
+  rotation: { maxLines: 1000, maxSize: '10MB', interval: 'daily' },
+  retention: { maxFiles: 30, maxAge: '7d', compress: true },
+}
+```
+
+The first limit reached wins. Logachu opens the next file when another
+record arrives. On restart it resumes the highest numbered file in the
+current period, counting existing lines once if needed.
+
+| Option | Behavior |
+| --- | --- |
+| `maxLines` | Positive record count. Embedded line breaks are escaped in rotating files. |
+| `maxSize` | Positive byte count or integer with `B`, `KB`, `MB`, or `GB` (powers of 1024). Includes UTF-8 encoding and newline. A single oversized record gets its own file. |
+| `interval` | `hourly` or `daily`, based on the UTC timestamp of each record. |
+| `maxFiles` | Maximum number of files in the series, including the active file. |
+| `maxAge` | Maximum age of closed files since last modification. Use an integer followed by `s`, `m`, `h`, or `d`. |
+| `compress` | Stream closed files to gzip archives. Keep the original if archive creation fails. |
+
+The filename supports `{name}` (default `logachu`), `{pid}` (process ID),
+`{date}` (UTC YYYY-MM-DD), `{hour}` (UTC 00–23 for hourly rotation), and
+`{index}` (starts at 1). Rotation adds missing index and interval tokens
+before the extension. Including `{date}` starts a new series each UTC day.
+
+**Reserve a distinct filename prefix for each destination.** Retention
+requires rotation and an alphanumeric prefix before the first variable
+date, hour, or index. It can delete existing files matching the series,
+including archives from earlier runs. Cleanup runs on writes, not on a
+background timer. With no retention settings, Logachu keeps all files.
+
+Use `{pid}` in the filename when multiple processes write to one directory.
+Each process manages its own series and retention. Use external cleanup for
+series left by exited workers. Concurrent writers to the same series are
+unsupported.
+
+### Shutdown and write errors
+
+Stop producing logs, then call `flush()` on each logger that writes to a
+file. This example handles a write failure at the end of a command-line task.
+
+```js
+import { logger } from 'logachu';
+
+logger.info('Import finished');
+
+try {
+  await logger.flush();
+} catch (error) {
+  console.error('Could not write all log entries', error);
+  process.exitCode = 1;
+}
+```
+
+Each file transport accepts up to **4 MiB** of pending UTF-8 data, including
+in-flight writes. When the queue is full, that transport drops new lines
+that would exceed the limit. For large imports, flush between batches.
+
+The first overflow or write failure emits a process warning and makes the
+next `flush()` reject. Failed writes are not retried. A successful flush
+waits for pending file writes and rotation work but does not call `fsync` or drain console streams.
+
+## API
+
+| Export or method | Purpose |
+| --- | --- |
+| `logger` | Shared logger, initialized on first use |
+| `logachu(options?)` | Create an independent logger synchronously. Available as the default or a named export. |
+| `defineConfig(config)` | Return the supplied config with TypeScript inference |
+| `await loadConfig(options?)` | Read resolved settings without creating a logger |
+| `await logachu.fromConfig(options?)` | Create an independent logger from a specified directory |
+| `logger.level` | Read or change the minimum severity at runtime |
+| `debug()`, `info()`, `warn()`, `error()` | Logger methods that accept a message and optional metadata |
+| `await logger.flush()` | Wait for pending file writes on this instance |
+
+Both asynchronous configuration APIs default to `process.cwd()`. To load
+settings from another directory, pass `{ cwd: './config' }`.
+
+## Build a local package
+
+From the repository root, use the Node.js version in `.nvmrc` and Yarn Classic.
+
+```sh
+nvm use
+yarn install --frozen-lockfile
+yarn test
+npm pack ./dist
+```
+
+The test command builds the release, checks package size, and tests the
+packed library in a temporary application. The final command writes the
+installable `.tgz` archive to the repository root.
+
+Run `yarn test:stress` to compare plain, rotated, and gzip output on your
+machine. Each case writes 100,000 numbered records, flushes every 10,000
+records, then checks file counts and record order.
+
+## License
+
+Released under the MIT license.

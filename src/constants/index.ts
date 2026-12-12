@@ -1,8 +1,13 @@
 import type { LogachuConfig, LogLevel } from '../types';
 
-export const CANDIDATES = ['logachu.config.js', 'logachu.config.ts'] as const;
+export const JSON_CONFIG = 'logachu.config.json';
+export const CANDIDATES = [
+  'logachu.config.js',
+  'logachu.config.ts',
+  JSON_CONFIG,
+];
 
-export const DEFAULT_CONFIG: Required<LogachuConfig> = {
+export const DEFAULT_CONFIG: Required<Omit<LogachuConfig, 'name'>> = {
   level: 'info',
   transports: [{ type: 'console' }],
 } as const;
