@@ -1,0 +1,42 @@
+name: Package checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: '0'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+      - run: yarn install --frozen-lockfile
+      - name: Lint, compile, check size and coverage, stress test and dry-run npm
+        run: yarn release:check
+      - name: Install the release in a clean project
+        run: |
+          package=$(npm pack ./dist --silent --pack-destination "$RUNNER_TEMP")
+          mkdir "$RUNNER_TEMP/consumer"
+          cp scripts/consumer.mjs "$RUNNER_TEMP/consumer/"
+          cd "$RUNNER_TEMP/consumer"
+          echo '{"private":true}' > package.json
+          npm install --offline --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/$package"
+      - name: Verify ESM and CommonJS on Node 18, 20, 22, 24 and 26
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          for version in 18 20 22 24 26; do
+            npm exec --yes --package="node@$version" -- node consumer.mjs "$version"
+          done
