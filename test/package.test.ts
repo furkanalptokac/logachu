@@ -296,3 +296,73 @@ test('concurrent worker processes use separate file series', async () => {
     );
   }
 });
+
+test('installed logger drains rotated JSON on SIGTERM before exiting', async () => {
+  const cwd = await mkdtemp(join(app, 'shutdown-'));
+  await writeFile(
+    join(cwd, 'logachu.config.json'),
+    JSON.stringify({
+      format: 'json',
+      redact: true,
+      transports: [
+        {
+          type: 'file',
+          path: 'events.log',
+          rotation: { maxLines: 1000 },
+          retention: { compress: true },
+        },
+      ],
+    })
+  );
+  const source = `
+ import {logger} from 'logachu';
+ const child=logger.child({service:'api',password:'private'});
+ const timer=setInterval(()=>{},1000);
+ process.once('SIGTERM',async()=>{
+   clearInterval(timer);
+   for(let i=0;i<=1000;i++) child.info('received',{id:BigInt(i)});
+   await logger.shutdown();
+   process.exit(0);
+ });
+ process.kill(process.pid,'SIGTERM');
+ `;
+  await promisify(execFile)(
+    process.execPath,
+    ['--input-type=module', '-e', source],
+    { cwd, timeout: 5000 }
+  );
+  const first = gunzipSync(
+    await readFile(join(cwd, 'events-1.log.gz'))
+  ).toString();
+  const last = await readFile(join(cwd, 'events-2.log'), 'utf8');
+  expect(first + last).not.toContain('private');
+  expect(
+    (first + last)
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line).id)
+  ).toEqual(Array.from({ length: 1001 }, (_, i) => String(i)));
+  expect(JSON.parse(last)).toMatchObject({
+    service: 'api',
+    password: '[REDACTED]',
+  });
+}, 10000);
+
+test('shutdown waits for buffered console output without closing application streams', async () => {
+  const source = `
+ const { logger }=require('logachu');
+ logger.info('x'.repeat(400000));
+ logger.fatal('y'.repeat(400000));
+ logger.shutdown().then(()=>{
+   if (!process.stdout.writable || !process.stderr.writable) process.exit(1);
+   process.exit(0);
+ });
+ `;
+  const { stdout, stderr } = await promisify(execFile)(
+    process.execPath,
+    ['-e', source],
+    { cwd: app }
+  );
+  expect(stdout.endsWith('x'.repeat(400000) + '\n')).toBe(true);
+  expect(stderr.endsWith('y'.repeat(400000) + '\n')).toBe(true);
+});

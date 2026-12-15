@@ -11,6 +11,7 @@ export class FileWriter {
   #batch = '';
   #bytes = 0;
   #failure?: Error;
+  #flushing?: Promise<Error | undefined>;
 
   #rotation?: Rotation;
   #rotating?: FileOptions;
@@ -24,6 +25,7 @@ export class FileWriter {
   }
 
   write(line: string) {
+    this.#flushing = undefined;
     if (this.#rotating) line = line.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
     const size = Buffer.byteLength(line) + 1;
     if (this.#bytes + size > MAX_PENDING_BYTES) {
@@ -67,10 +69,17 @@ export class FileWriter {
     }
   }
 
-  async flush() {
-    await this.#tail;
-    const error = this.#failure;
-    this.#failure = undefined;
-    return error;
+  flush() {
+    // Concurrent callers waiting on the same batch must see the same failure.
+    if (!this.#flushing) {
+      const pending = this.#tail.then(() => {
+        if (this.#flushing === pending) this.#flushing = undefined;
+        const error = this.#failure;
+        this.#failure = undefined;
+        return error;
+      });
+      this.#flushing = pending;
+    }
+    return this.#flushing;
   }
 }

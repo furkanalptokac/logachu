@@ -319,8 +319,15 @@ unsupported.
 
 ### Shutdown and write errors
 
-Stop producing logs, then call `flush()` on each logger that writes to a
-file. This example handles a write failure at the end of a command-line task.
+Use `flush()` between batches to wait for file writes and continue logging.
+At shutdown, stop accepting work and finish ongoing requests first. Then
+call `shutdown()` once per independent logger. It waits for file writes,
+rotation, compression and buffered stdout/stderr writes for console outputs.
+The parent and all children ignore new messages once shutdown begins.
+Repeated calls share the same promise, including any failure.
+
+Logachu installs no signal handlers. Call `shutdown()` from your existing
+shutdown handler or at the end of a CLI and let Node exit naturally.
 
 ```js
 import { logger } from 'logachu';
@@ -328,7 +335,7 @@ import { logger } from 'logachu';
 logger.info('Import finished');
 
 try {
-  await logger.flush();
+  await logger.shutdown();
 } catch (error) {
   console.error('Could not write all log entries', error);
   process.exitCode = 1;
@@ -340,7 +347,7 @@ in-flight writes. When the queue is full, that transport drops new lines
 that would exceed the limit. For large imports, flush between batches.
 
 The first overflow or write failure emits a process warning and makes the
-next `flush()` reject. Failed writes are not retried. A successful flush
+next `flush()` or `shutdown()` reject. Failed writes are not retried. A successful flush
 waits for pending file writes and rotation work but does not call `fsync` or drain console streams.
 
 ## API
@@ -355,7 +362,8 @@ waits for pending file writes and rotation work but does not call `fsync` or dra
 | `logger.level` | Read or change the minimum severity at runtime |
 | `trace()`, `debug()`, `info()`, `warn()`, `error()`, `fatal()` | Logger methods that accept a message and optional metadata |
 | `logger.child(fields)` | Bind metadata and reuse existing outputs. |
-| `await logger.flush()` | Wait for pending file writes on this instance |
+| `await logger.flush()` | Wait for pending file writes across a logger family |
+| `await logger.shutdown()` | Stop logging and drain the family's outputs |
 
 Both asynchronous configuration APIs default to `process.cwd()`. To load
 settings from another directory, pass `{ cwd: './config' }`.

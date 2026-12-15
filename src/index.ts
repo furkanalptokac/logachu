@@ -51,6 +51,9 @@ export const logger: Pick<Logachu, keyof Logachu> = {
   child(bindings) {
     return current().child(bindings);
   },
+  shutdown() {
+    return current().shutdown();
+  },
   flush() {
     return current().flush();
   },

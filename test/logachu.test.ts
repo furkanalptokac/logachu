@@ -260,3 +260,45 @@ test('rejects inherited object keys as log levels', () => {
     'Invalid level'
   );
 });
+
+test('shutdown drains once across a family and leaves independent loggers active', async () => {
+  const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const log = logachu({ transports: [{ type: 'file', path: 'closing.log' }] });
+  const child = log.child({ requestId: 7 });
+  child.info('pending');
+  const closing = child.shutdown();
+  expect(log.shutdown()).toBe(closing);
+  expect(log.flush()).toBe(closing);
+  log.info('late');
+  await closing;
+  child.info('late');
+  log.child({}).info('late');
+  await log.flush();
+  expect(await readFile(join(cwd, 'closing.log'), 'utf8')).toMatch(
+    /INFO: pending \{"requestId":7\}\n$/
+  );
+  logachu().info('active');
+  expect(out).toHaveBeenCalledTimes(1);
+});
+
+test('shutdown and overlapping flush report file errors consistently', async () => {
+  jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+  const log = logachu({
+    transports: [
+      { type: 'file', path: cwd },
+      { type: 'file', path: 'ok.log' },
+    ],
+  });
+  log.info('sent');
+  const results = await Promise.allSettled([
+    log.flush(),
+    log.shutdown(),
+    log.shutdown(),
+  ]);
+  expect(results.map((result) => result.status)).toEqual([
+    'rejected',
+    'rejected',
+    'rejected',
+  ]);
+  expect(await readFile(join(cwd, 'ok.log'), 'utf8')).toContain('sent');
+});

@@ -13,6 +13,7 @@ import { formatJson, formatText, writeConsole } from './utils';
 
 export class Logachu {
   level: LogLevel;
+  #lifecycle: { closing?: Promise<void> } = {};
   #bindings?: Meta;
   #redact?: Set<string>;
   #outputs: {
@@ -25,6 +26,7 @@ export class Logachu {
   private constructor(cfg: ResolvedConfig | Logachu, bindings?: Meta) {
     this.level = cfg.level;
     if (cfg instanceof Logachu) {
+      this.#lifecycle = cfg.#lifecycle;
       this.#outputs = cfg.#outputs;
       this.#redact = cfg.#redact;
       this.#bindings = {
@@ -55,10 +57,33 @@ export class Logachu {
     return new Logachu(this, bindings);
   }
 
-  async flush(): Promise<void> {
-    const errors = await Promise.all(
-      this.#outputs.map(({ writer }) => writer?.flush())
-    );
+  flush(): Promise<void> {
+    return this.#lifecycle.closing ?? this.#drain(false);
+  }
+
+  shutdown(): Promise<void> {
+    return (this.#lifecycle.closing ??= this.#drain(true));
+  }
+
+  async #drain(closing: boolean) {
+    const pending: Promise<Error | undefined>[] = [];
+    let consoleUsed = false;
+    for (const { writer } of this.#outputs) {
+      if (writer) pending.push(writer.flush());
+      else consoleUsed = true;
+    }
+    // Enqueue a write barrier without closing streams owned by the application.
+    if (closing && consoleUsed) {
+      for (const stream of [process.stdout, process.stderr]) {
+        if (stream.writable && stream.writableLength)
+          pending.push(
+            new Promise((resolve) =>
+              stream.write('', (err) => resolve(err ?? undefined))
+            )
+          );
+      }
+    }
+    const errors = await Promise.all(pending);
     for (const error of errors) if (error) throw error;
   }
 
@@ -97,7 +122,7 @@ export class Logachu {
     input: string | Error,
     meta?: Meta | Error
   ): void {
-    if (this.level === 'silent') return;
+    if (this.#lifecycle.closing || this.level === 'silent') return;
     let timestamp, text, json, fields;
     let message = '';
     for (const output of this.#outputs) {
