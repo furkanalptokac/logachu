@@ -91,6 +91,12 @@ log.info('Import complete', { rows: 240 });
 
 JSON reserves `timestamp`, `level`, `message` and `toJSON` at the top level.
 
+Pass an Error directly to `logger.error(err)`, provide a message with
+`logger.error('Import failed', err)`, or include errors in metadata.
+Direct errors appear under `error`. Logachu preserves the name, message,
+stack, code, cause chain and enumerable custom fields. Error messages
+and stack traces can contain sensitive data.
+
 The optional second argument adds metadata to a message. Logachu serializes
 it with `JSON.stringify`. Pass only fields you intend to record. Logachu does
 not redact secrets, and circular references or `BigInt` values can throw.

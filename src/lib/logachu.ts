@@ -1,4 +1,5 @@
 import { version } from '../../package.json';
+import { metadata } from './utils/metadata';
 import { FileWriter } from './utils/file-writer';
 import type { LogachuConfig, LogLevel, Meta } from '../types';
 import {
@@ -63,19 +64,25 @@ export class Logachu {
     this.#log('warn', message, meta);
   }
 
-  error(message: string, meta?: Meta): void {
+  error(message: string | Error, meta?: Meta | Error): void {
     this.#log('error', message, meta);
   }
 
-  #log(level: LogLevel, message: string, meta?: Meta): void {
-    let timestamp, text, json;
+  #log(level: LogLevel, input: string | Error, meta?: Meta | Error): void {
+    let timestamp, text, json, fields;
+    let message = '';
     for (const output of this.#outputs) {
       if (LEVEL_ORDER[level] < LEVEL_ORDER[output.level ?? this.level])
         continue;
-      timestamp ??= new Date().toISOString();
+      if (!timestamp) {
+        timestamp = new Date().toISOString();
+        const error = typeof input === 'string' ? undefined : input;
+        message = typeof input === 'string' ? input : input.message;
+        fields = metadata(meta, error);
+      }
       const payload = output.json
-        ? (json ??= formatJson(timestamp, level, message, meta))
-        : (text ??= formatText(timestamp, level, message, meta));
+        ? (json ??= formatJson(timestamp, level, message, fields))
+        : (text ??= formatText(timestamp, level, message, fields));
       if (output.writer) output.writer.write(payload);
       else writeConsole(level, payload, !output.json && output.colorize);
     }
