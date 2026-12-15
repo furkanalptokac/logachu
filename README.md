@@ -16,7 +16,7 @@ logger.info('Import complete', { rows: 240, skipped: 3 });
 [2026-12-12T09:15:42.031Z] INFO: Import complete {"rows":240,"skipped":3}
 ```
 
-[Install](#install) · [Log levels](#log-levels) · [Configuration](#configuration) · [File output](#file-output) · [Rotation](#rotation-and-retention) · [API](#api)
+[Install](#install) · [Log levels](#log-levels) · [Output](#output-formats) · [Redaction](#sensitive-fields) · [Child loggers](#child-loggers) · [Configuration](#configuration) · [File output](#file-output) · [Rotation](#rotation-and-retention) · [API](#api)
 
 ## Install
 
@@ -79,7 +79,11 @@ logger.error('Import failed', { reason: 'Missing required column' });
 Console output sends `trace`, `debug` and `info` to stdout and higher levels
 to stderr. `fatal()` accepts the same arguments as `error()` and leaves
 process shutdown to the application. Setting the logger to `silent` mutes
-all of its transports, including those with explicit thresholds. Timestamps are UTC. Output defaults to text. Set `format: 'json'` on the
+all of its transports, including those with explicit thresholds.
+
+## Output formats
+
+Timestamps are UTC. Output defaults to text. Set `format: 'json'` on the
 logger or any transport for newline-delimited JSON. A transport setting
 takes precedence. JSON output never includes ANSI colors.
 
@@ -96,6 +100,8 @@ log.info('Import complete', { rows: 240 });
 
 JSON reserves `timestamp`, `level`, `message` and `toJSON` at the top level.
 
+### Errors and metadata
+
 Pass an Error directly to `logger.error(err)`, provide a message with
 `logger.error('Import failed', err)`, or include errors in metadata.
 Direct errors appear under `error`. Logachu preserves the name, message,
@@ -106,7 +112,7 @@ Metadata uses enumerable string keys. Dates use ISO strings, BigInt values
 use decimal strings, cycles become `[Circular]` and unreadable values become
 `[Unserializable]`. Custom `toJSON` methods are skipped. Logachu marks
 truncated branches with `[Truncated]` at 32 levels or after 10,000 fields
-and array items per record.
+and array items per metadata object passed to the logger.
 
 ### Sensitive fields
 
@@ -266,8 +272,9 @@ export default defineConfig({
 ```
 
 The console shows debug and above with ANSI colors. The numbered files receive
-`info` and above. Errors and fatal messages also go to `errors.log`. A transport's explicit
-level overrides the logger level, even when the logger level changes.
+`info` and above. Errors and fatal messages also go to `errors.log`.
+A transport's explicit level overrides the logger level unless the logger
+is set to `silent`.
 
 | Record in the numbered series | Output |
 | --- | --- |
@@ -347,8 +354,9 @@ in-flight writes. When the queue is full, that transport drops new lines
 that would exceed the limit. For large imports, flush between batches.
 
 The first overflow or write failure emits a process warning and makes the
-next `flush()` or `shutdown()` reject. Failed writes are not retried. A successful flush
-waits for pending file writes and rotation work but does not call `fsync` or drain console streams.
+next `flush()` or `shutdown()` reject. Failed writes are not retried.
+`flush()` waits for file writes and rotation. Only `shutdown()` also waits
+for buffered console writes. Neither calls `fsync`.
 
 ## API
 
@@ -361,7 +369,7 @@ waits for pending file writes and rotation work but does not call `fsync` or dra
 | `await logachu.fromConfig(options?)` | Create an independent logger from a specified directory |
 | `logger.level` | Read or change the minimum severity at runtime |
 | `trace()`, `debug()`, `info()`, `warn()`, `error()`, `fatal()` | Logger methods that accept a message and optional metadata |
-| `logger.child(fields)` | Bind metadata and reuse existing outputs. |
+| `logger.child(fields)` | Bind metadata and reuse existing outputs |
 | `await logger.flush()` | Wait for pending file writes across a logger family |
 | `await logger.shutdown()` | Stop logging and drain the family's outputs |
 
