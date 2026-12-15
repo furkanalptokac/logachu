@@ -97,6 +97,12 @@ Direct errors appear under `error`. Logachu preserves the name, message,
 stack, code, cause chain and enumerable custom fields. Error messages
 and stack traces can contain sensitive data.
 
+Metadata uses enumerable string keys. Dates use ISO strings, BigInt values
+use decimal strings, cycles become `[Circular]` and unreadable values become
+`[Unserializable]`. Custom `toJSON` methods are skipped. Logachu marks
+truncated branches with `[Truncated]` at 32 levels or after 10,000 fields
+and array items per record.
+
 ### Sensitive fields
 
 Set `redact: true` to replace sensitive metadata values with `[REDACTED]`

@@ -79,8 +79,14 @@ export class Logachu {
       if (!timestamp) {
         timestamp = new Date().toISOString();
         const error = typeof input === 'string' ? undefined : input;
-        message = typeof input === 'string' ? input : input.message;
         fields = metadata(meta, error, this.#redact);
+        const detail = (fields?.error as { message?: unknown })?.message;
+        message =
+          typeof input === 'string'
+            ? input
+            : typeof detail === 'string'
+              ? detail
+              : 'Error';
       }
       const payload = output.json
         ? (json ??= formatJson(timestamp, level, message, fields))

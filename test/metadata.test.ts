@@ -77,3 +77,80 @@ test('skips sensitive getters and preserves opt-out behavior', () => {
   expect(out.mock.calls[0][0]).toContain('[REDACTED]');
   expect(out.mock.calls[1][0]).toContain('original');
 });
+
+test.each(['text', 'json'] as const)(
+  'safely serializes cycles, BigInt and throwing properties in %s',
+  (format) => {
+    const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const common = { id: BigInt('9007199254740993') };
+    const list: unknown[] = [];
+    list.push(list);
+    const log = logachu({ format });
+    log.info('ok', {
+      list,
+      a: common,
+      b: common,
+      date: new Date(0),
+      get bad() {
+        throw new Error('no');
+      },
+      toJSON() {
+        throw Error('no');
+      },
+    });
+    const line = out.mock.calls[0][0];
+    const fields = JSON.parse(line.slice(line.indexOf('{')));
+    expect(fields).toMatchObject({
+      list: ['[Circular]'],
+      a: { id: '9007199254740993' },
+      b: { id: '9007199254740993' },
+      date: new Date(0).toISOString(),
+      bad: '[Unserializable]',
+    });
+  }
+);
+
+test('bounds large graphs and recovers from unreadable metadata', () => {
+  const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const log = logachu({ format: 'json' });
+  let deep: unknown = 0;
+  for (let i = 0; i < 10000; i++) deep = { deep };
+  log.info('large', { deep, items: Array(20000).fill(1) });
+  log.info(
+    'proxy',
+    new Proxy(
+      {},
+      {
+        ownKeys() {
+          throw Error('no');
+        },
+      }
+    )
+  );
+  log.info('next');
+  const lines = out.mock.calls.map(([line]) => JSON.parse(line));
+  expect(JSON.stringify(lines[0].deep)).toContain('[Truncated]');
+  expect(lines[0].items.pop()).toBe('[Truncated]');
+  expect(lines[1]).toMatchObject({
+    message: 'proxy',
+    metadata: '[Unserializable]',
+  });
+  expect(lines[2].message).toBe('next');
+});
+
+test('handles an unreadable error message and skips filtered getters', () => {
+  const out = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  const get = jest.fn(() => {
+    throw Error('oops');
+  });
+  const log = logachu({ format: 'json' });
+  log.debug(
+    'skipped',
+    Object.defineProperty({}, 'field', { get, enumerable: true })
+  );
+  expect(get).not.toHaveBeenCalled();
+  log.error(Object.defineProperty(new Error(), 'message', { get }));
+  expect(JSON.parse(out.mock.calls[0][0]).error.message).toBe(
+    '[Unserializable]'
+  );
+});
