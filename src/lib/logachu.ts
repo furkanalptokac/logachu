@@ -45,7 +45,9 @@ export class Logachu {
             level: t.level,
             ...(t.type === 'console'
               ? { colorize: t.colorize }
-              : { writer: new FileWriter(t, cfg.name ?? 'logachu') }),
+              : {
+                  writer: new FileWriter(t, cfg.name ?? 'logachu', cfg.onError),
+                }),
           }));
   }
 

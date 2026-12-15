@@ -48,6 +48,7 @@ export interface LogachuConfig {
   name?: string;
   defaults?: Meta;
   enabled?: boolean;
+  onError?: (error: Error) => void;
   redact?: boolean | readonly string[];
   level?: LogLevel;
   format?: LogFormat;

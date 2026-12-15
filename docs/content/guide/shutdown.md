@@ -33,7 +33,27 @@ try {
 }
 ```
 
-The first overflow or write failure emits a process warning. The next `flush()` or `shutdown()` rejects. Failed writes are not retried. Report failures through a separate destination such as stderr.
+By default, the first overflow or write failure emits a process warning. The next `flush()` or `shutdown()` rejects. Failed writes are not retried. Report failures through a separate destination such as stderr.
+
+## Report file errors
+
+Supply `onError` inline or in a JavaScript or TypeScript configuration file. JSON cannot contain functions.
+
+```js
+import logachu from 'logachu';
+
+const log = logachu({
+  transports: [{ type: 'file', path: 'worker.log' }],
+  onError(error) {
+    console.error('Log write failed', error);
+  },
+});
+
+log.info('Job started');
+await log.flush();
+```
+
+The callback replaces the default warning for the first failure on each file transport until the next flush. Queue overflow, file writes and rotation failures use the same callback. The original error still rejects `flush()` or `shutdown()`. Use a separate reporting channel. If the callback throws or returns a rejected promise, Logachu warns about the original error. Logging never waits for the callback's promise.
 
 ## Finish a server shutdown
 

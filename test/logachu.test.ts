@@ -88,6 +88,7 @@ test('loads JSON relative to the specified directory', async () => {
 
 test.each([
   ['{', 'Invalid JSON'],
+  ['{"onError":true}', 'Invalid onError'],
   ['{"defaults":[]}', 'Invalid defaults'],
   ['{"defaults":null}', 'Invalid defaults'],
   ['{"redact":"true"}', 'Invalid redact'],
@@ -465,3 +466,52 @@ describe('environment settings', () => {
     ).not.toThrow();
   });
 });
+
+test('onError reports overflow once per flush window and recovers', async () => {
+  const onError = jest.fn();
+  const warn = jest
+    .spyOn(process, 'emitWarning')
+    .mockImplementation(() => undefined);
+  const log = logachu({
+    onError,
+    transports: [{ type: 'file', path: 'bounded.log' }],
+  });
+  const child = log.child({ service: 'task' });
+  const large = 'a'.repeat(4194304);
+  child.warn(large);
+  log.info(large);
+  expect(onError).toHaveBeenCalledTimes(1);
+  await expect(log.flush()).rejects.toBe(onError.mock.calls[0][0]);
+  log.info('after');
+  await log.flush();
+  expect(await readFile(join(cwd, 'bounded.log'), 'utf8')).toContain('after');
+  child.warn(large);
+  await expect(log.shutdown()).rejects.toThrow('queue full');
+  expect(onError).toHaveBeenCalledTimes(2);
+  expect(warn).not.toHaveBeenCalled();
+});
+test.each(['throw', 'reject'])(
+  'isolates handler failures (%s) while preserving the original error',
+  async (mode) => {
+    const warn = jest
+      .spyOn(process, 'emitWarning')
+      .mockImplementation(() => undefined);
+    const onError = jest.fn((err: Error) => {
+      expect(err).toBeDefined();
+      if (mode === 'throw') throw Error('hook');
+      return Promise.reject(Error('hook'));
+    });
+    const log = logachu({
+      onError,
+      transports: [
+        { type: 'file', path: cwd },
+        { type: 'file', path: 'working.log' },
+      ],
+    });
+    log.info('ok');
+    await expect(log.shutdown()).rejects.toMatchObject({ code: 'EISDIR' });
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(onError.mock.calls[0][0]);
+    expect(await readFile(join(cwd, 'working.log'), 'utf8')).toContain('ok');
+  }
+);

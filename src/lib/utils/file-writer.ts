@@ -17,7 +17,11 @@ export class FileWriter {
   #rotating?: FileOptions;
   #dir: string;
   #path: string;
-  constructor(file: FileOptions, name: string) {
+  constructor(
+    file: FileOptions,
+    name: string,
+    private onError?: (error: Error) => void
+  ) {
     const { dir, pattern } = template(file, name);
     this.#dir = dir;
     this.#path = join(dir, pattern);
@@ -65,7 +69,15 @@ export class FileWriter {
   #fail(error: Error) {
     if (!this.#failure) {
       this.#failure = error;
-      process.emitWarning(error);
+      if (!this.onError) return process.emitWarning(error);
+      // A broken monitoring hook must not poison the queue or hide the write failure.
+      try {
+        Promise.resolve(this.onError(error)).catch(() =>
+          process.emitWarning(error)
+        );
+      } catch {
+        process.emitWarning(error);
+      }
     }
   }
 

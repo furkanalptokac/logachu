@@ -7,6 +7,7 @@ These fields work in configuration files and in `logachu(options)`. See [configu
 | Field | Accepted values | Default |
 | --- | --- | --- |
 | `name` | Filename token value. Start with a letter or digit, followed by letters, digits, dots, underscores or hyphens. | `logachu` |
+| `onError` | Function receiving the first [file error](../guide/shutdown.md#report-file-errors) per flush window | Process warning |
 | `enabled` | Boolean. Set false to disable all destinations. See [environment settings](../guide/configuration.md#environment-variables). | `true` |
 | `defaults` | Shared metadata object. Child and event fields take precedence. | No fields |
 | `level` | `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent` | `info` |

@@ -166,6 +166,7 @@ function normalize(
   }
   const {
     enabled = defaults.enabled,
+    onError = defaults.onError,
     name = defaults.name,
     defaults: fields = defaults.defaults,
     format = defaults.format,
@@ -184,6 +185,8 @@ function normalize(
   }
   if (enabled !== undefined && typeof enabled !== 'boolean')
     throw new Error('Invalid enabled');
+  if (onError !== undefined && typeof onError !== 'function')
+    throw new Error('Invalid onError');
   checkFormat(format);
   if (
     fields !== undefined &&
@@ -211,6 +214,7 @@ function normalize(
     name,
     defaults: fields,
     enabled,
+    onError,
     format,
     redact: Array.isArray(redact) ? [...redact] : redact,
     level,
