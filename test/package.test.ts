@@ -39,8 +39,8 @@ test.each(['README.md', 'LICENSE'])('ships the current %s', async (file) => {
   );
 });
 
-function run(file: string) {
-  return execFileSync(process.execPath, [file], { cwd: app, encoding: 'utf8' });
+function run(file: string, cwd = app) {
+  return execFileSync(process.execPath, [file], { cwd, encoding: 'utf8' });
 }
 
 test('TypeScript consumers can import and require the installed package without runtime dependencies', async () => {
@@ -365,4 +365,67 @@ test('shutdown waits for buffered console output without closing application str
   );
   expect(stdout.endsWith('x'.repeat(400000) + '\n')).toBe(true);
   expect(stderr.endsWith('y'.repeat(400000) + '\n')).toBe(true);
+});
+
+async function examplesFrom(page: string, language: 'js' | 'json') {
+  const contents = await readFile(
+    resolve(__dirname, '../docs/content', page + '.md'),
+    'utf8'
+  );
+  return Array.from(
+    contents.matchAll(/^```(js|json)\b[^\n]*\n([\s\S]*?)^```/gm)
+  )
+    .filter(([, lang]) => lang === language)
+    .map((match) => match[2]);
+}
+
+test('documentation quick starts work as ESM and CommonJS with the example config', async () => {
+  const cwd = await mkdtemp(join(app, 'guide-'));
+  const [esm, cjs] = await examplesFrom('guide/start', 'js');
+  const [config] = await examplesFrom('guide/start', 'json');
+  await writeFile(join(cwd, 'logachu.config.json'), config);
+  for (const [name, source] of [
+    ['app.mjs', esm],
+    ['app.cjs', cjs],
+  ]) {
+    await writeFile(join(cwd, name), source);
+    expect(run(name, cwd)).toContain('INFO: Import complete');
+  }
+  const file = await readFile(join(cwd, 'logs/import.log'), 'utf8');
+  expect(
+    file
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+  ).toMatchObject([
+    { message: 'Import complete', rows: 240 },
+    { message: 'Import complete', rows: 240 },
+  ]);
+});
+
+test('documented rotation example writes exactly 1000, 1000 and 1 records', async () => {
+  const cwd = await mkdtemp(join(app, 'rotation-guide-'));
+  const [config] = await examplesFrom('guide/rotation', 'json');
+  const [script] = await examplesFrom('guide/rotation', 'js');
+  await writeFile(join(cwd, 'logachu.config.json'), config);
+  await writeFile(join(cwd, 'app.mjs'), script);
+  run('app.mjs', cwd);
+  for (const [index, count] of [1000, 1000, 1].entries()) {
+    const lines = await readFile(
+      join(cwd, 'logs', 'orders-logs-' + (index + 1) + '.log'),
+      'utf8'
+    );
+    expect(lines.trim().split('\n')).toHaveLength(count);
+  }
+});
+
+test('documented redaction output matches the installed logger', async () => {
+  const [script] = await examplesFrom('guide/metadata', 'js');
+  const [output] = await examplesFrom('guide/metadata', 'json');
+  await writeFile(join(app, 'redaction.mjs'), script);
+  const record = JSON.parse(run('redaction.mjs'));
+  expect(record).toEqual({
+    ...JSON.parse(output),
+    timestamp: expect.any(String),
+  });
 });

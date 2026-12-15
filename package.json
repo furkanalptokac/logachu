@@ -15,6 +15,9 @@
     "node": ">=18.0.0"
   },
   "scripts": {
+    "docs:dev": "yarn --cwd docs dev",
+    "docs:build": "yarn --cwd docs build",
+    "docs:preview": "yarn --cwd docs preview",
     "start": "yarn build && node dist/index.mjs",
     "start:dev": "nodemon",
     "build": "tsdown && node scripts/after-build.js",
