@@ -210,6 +210,21 @@ Inline options override the corresponding file settings. A supplied
 `transports` array replaces the entire list and must contain at least one
 destination. Changing `report.level` affects only that instance.
 
+### Child loggers
+
+```ts
+import { logger } from 'logachu';
+
+const payment = logger.child({ service: 'payment' });
+const request = payment.child({ requestId: 'abc-123' });
+request.info('Payment completed', { amount: 1500 });
+```
+
+Each child snapshots its metadata and initial level. Changing its level
+leaves other loggers alone. Fields on a log call override child fields,
+which override parent fields. Merging is shallow. The family shares file
+queues and rotation state. Flushing any member waits for the whole family.
+
 ## File output
 
 A file transport appends to `./logs/logachu.log` unless you specify a
@@ -334,6 +349,7 @@ waits for pending file writes and rotation work but does not call `fsync` or dra
 | `await logachu.fromConfig(options?)` | Create an independent logger from a specified directory |
 | `logger.level` | Read or change the minimum severity at runtime |
 | `debug()`, `info()`, `warn()`, `error()` | Logger methods that accept a message and optional metadata |
+| `logger.child(fields)` | Bind metadata and reuse existing outputs. |
 | `await logger.flush()` | Wait for pending file writes on this instance |
 
 Both asynchronous configuration APIs default to `process.cwd()`. To load

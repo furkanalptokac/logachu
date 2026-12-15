@@ -166,3 +166,53 @@ test('uses JSON defaults from disk and supports text overrides per transport', a
   logachu({ format: 'text' }).info('inline');
   expect(output.mock.calls[1][0]).toContain('INFO: inline');
 });
+
+test('child loggers snapshot bindings, isolate levels and apply per-call overrides', () => {
+  const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const parent = logachu({ format: 'json', redact: true });
+  const source = { account: { id: 1, token: 'secret' }, service: 'worker' };
+  const child = parent.child(source);
+  const nested = child.child({ service: 'billing', region: 'east' });
+  source.account.id = 2;
+  nested.level = 'debug';
+  parent.debug('hidden');
+  child.debug('hidden');
+  nested.debug('ok', { region: 'west' });
+  child.info('again');
+  parent.info('root');
+  const records = out.mock.calls.map(([line]) => JSON.parse(line));
+  expect(records).toHaveLength(3);
+  expect(records[0]).toMatchObject({
+    account: { id: 1, token: '[REDACTED]' },
+    service: 'billing',
+    region: 'west',
+  });
+  expect(records[1].service).toBe('worker');
+  expect(records[1].region).toBeUndefined();
+  expect(records[2].account).toBeUndefined();
+});
+
+test('siblings share ordered file writes, rotation and flush with their parent', async () => {
+  const log = logachu({
+    format: 'json',
+    transports: [
+      { type: 'file', path: 'tasks.log', rotation: { maxLines: 2 } },
+    ],
+  });
+  const a = log.child({ app: 'a' }),
+    b = log.child({ app: 'b' });
+  a.info('first');
+  log.info('second');
+  b.info('third');
+  await a.flush();
+  const read = async (i: number) =>
+    (await readFile(join(cwd, 'tasks-' + i + '.log'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+  expect(await read(1)).toMatchObject([
+    { message: 'first', app: 'a' },
+    { message: 'second' },
+  ]);
+  expect(await read(2)).toMatchObject([{ message: 'third', app: 'b' }]);
+});

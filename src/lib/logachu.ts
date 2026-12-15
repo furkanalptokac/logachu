@@ -13,6 +13,7 @@ import { formatJson, formatText, writeConsole } from './utils';
 
 export class Logachu {
   level: LogLevel;
+  #bindings?: Meta;
   #redact?: Set<string>;
   #outputs: {
     json: boolean;
@@ -21,8 +22,17 @@ export class Logachu {
     colorize?: boolean;
   }[];
 
-  private constructor(cfg: ResolvedConfig) {
+  private constructor(cfg: ResolvedConfig | Logachu, bindings?: Meta) {
     this.level = cfg.level;
+    if (cfg instanceof Logachu) {
+      this.#outputs = cfg.#outputs;
+      this.#redact = cfg.#redact;
+      this.#bindings = {
+        ...cfg.#bindings,
+        ...metadata(bindings, undefined, this.#redact),
+      };
+      return;
+    }
     this.#redact = redactions(cfg.redact);
     this.#outputs = cfg.transports.map((t) => ({
       json: (t.format ?? cfg.format) === 'json',
@@ -39,6 +49,10 @@ export class Logachu {
 
   static async fromConfig(options?: LoadOptions): Promise<Logachu> {
     return new Logachu(await load(options));
+  }
+
+  child(bindings: Record<string, unknown>): Logachu {
+    return new Logachu(this, bindings);
   }
 
   async flush(): Promise<void> {
@@ -80,6 +94,8 @@ export class Logachu {
         timestamp = new Date().toISOString();
         const error = typeof input === 'string' ? undefined : input;
         fields = metadata(meta, error, this.#redact);
+        if (this.#bindings)
+          fields = fields ? { ...this.#bindings, ...fields } : this.#bindings;
         const detail = (fields?.error as { message?: unknown })?.message;
         message =
           typeof input === 'string'

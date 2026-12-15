@@ -49,7 +49,7 @@ test('TypeScript consumers can import and require the installed package without 
     `
     import Logachu, { loadConfig, logachu, logger as shared, defineConfig, type LogLevel } from 'logachu';
     const config = defineConfig({ level: 'debug', transports: [{ type: 'console' }] });
-    shared.info('shared');
+    shared.child({service:'api'}).info('shared');
     const level: LogLevel = (await loadConfig()).level;
     if (logachu !== Logachu) throw new Error('Alias mismatch');
     const logger: Logachu = Logachu();
@@ -62,7 +62,7 @@ test('TypeScript consumers can import and require the installed package without 
     `
     import api = require('logachu');
     const logger = api.default();
-    logger.info(logger.level);
+    logger.child({service:'api'}).info(logger.level);
     api.logachu({ level: 'debug' }).debug('inline');
   `
   );
@@ -83,6 +83,7 @@ test('TypeScript consumers can import and require the installed package without 
   for (const file of ['consumer.mjs', 'consumer.cjs']) {
     const output = run(file);
     expect(output).toContain('INFO: info');
+    expect(output).toContain('"service":"api"');
     expect(output).toContain('DEBUG: inline');
   }
 }, 30000);

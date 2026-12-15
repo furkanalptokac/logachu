@@ -42,6 +42,9 @@ export const logger: Pick<Logachu, keyof Logachu> = {
   error(message, meta) {
     current().error(message, meta);
   },
+  child(bindings) {
+    return current().child(bindings);
+  },
   flush() {
     return current().flush();
   },
