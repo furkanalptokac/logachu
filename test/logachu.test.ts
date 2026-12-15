@@ -406,3 +406,62 @@ test('lazy errors preserve the log message and skip failed metadata', () => {
     error: { message: 'retry' },
   });
 });
+
+describe('environment settings', () => {
+  beforeEach(() => {
+    jest.replaceProperty(process, 'env', { ...process.env });
+  });
+  test('inline settings override env, which overrides the file, on both APIs', async () => {
+    await writeFile(
+      join(cwd, 'logachu.config.json'),
+      '{"enabled":false,"level":"warn","format":"text"}'
+    );
+    const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const disabled = logachu();
+    Object.assign(process.env, {
+      LOGACHU_ENABLED: 'true',
+      LOGACHU_LEVEL: 'debug',
+      LOGACHU_FORMAT: 'json',
+    });
+    disabled.info('no');
+    logachu().debug('one');
+    (await logachu.fromConfig()).debug('two');
+    const config = await loadConfig();
+    expect(config).toMatchObject({
+      enabled: true,
+      format: 'json',
+      level: 'debug',
+      configPath: join(cwd, 'logachu.config.json'),
+    });
+    const log = logachu({ format: 'text', level: 'info' });
+    log.debug('no');
+    log.info('three');
+    expect(out.mock.calls).toHaveLength(3);
+    expect(
+      out.mock.calls.slice(0, 2).map(([line]) => JSON.parse(line).message)
+    ).toEqual(['one', 'two']);
+    expect(out.mock.calls[2][0]).toContain('INFO: three');
+  });
+  test('disabled loggers stay disabled across overrides, children and runtime level changes', () => {
+    process.env.LOGACHU_ENABLED = 'false';
+    const log = logachu({ transports: [{ type: 'console', level: 'trace' }] });
+    log.level = 'trace';
+    const fn = jest.fn();
+    log.child({}).error('ignored', fn);
+    expect(fn).not.toHaveBeenCalled();
+    expect(log.isLevelEnabled('fatal')).toBe(false);
+    expect(logachu({ enabled: true }).isLevelEnabled('fatal')).toBe(true);
+  });
+  test.each([
+    ['LOGACHU_ENABLED', 'yes'],
+    ['LOGACHU_LEVEL', 'low'],
+    ['LOGACHU_FORMAT', 'xml'],
+  ])('rejects invalid %s', async (key, value) => {
+    process.env[key] = value;
+    expect(() => logachu()).toThrow('Invalid');
+    await expect(loadConfig()).rejects.toThrow('Invalid');
+    expect(() =>
+      logachu({ enabled: true, level: 'info', format: 'text' })
+    ).not.toThrow();
+  });
+});

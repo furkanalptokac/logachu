@@ -37,13 +37,16 @@ export class Logachu {
     }
     this.#redact = redactions(cfg.redact);
     this.#bindings = metadata(cfg.defaults, undefined, this.#redact);
-    this.#outputs = cfg.transports.map((t) => ({
-      json: (t.format ?? cfg.format) === 'json',
-      level: t.level,
-      ...(t.type === 'console'
-        ? { colorize: t.colorize }
-        : { writer: new FileWriter(t, cfg.name ?? 'logachu') }),
-    }));
+    this.#outputs =
+      cfg.enabled === false
+        ? []
+        : cfg.transports.map((t) => ({
+            json: (t.format ?? cfg.format) === 'json',
+            level: t.level,
+            ...(t.type === 'console'
+              ? { colorize: t.colorize }
+              : { writer: new FileWriter(t, cfg.name ?? 'logachu') }),
+          }));
   }
 
   static create(options: LogachuConfig = {}): Logachu {

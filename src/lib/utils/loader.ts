@@ -121,16 +121,38 @@ export function localConfig(options: LogachuConfig): ResolvedConfig {
       loading = false;
     }
   }
-  return normalize(options, undefined, cached.config);
+  return resolveSettings(cached.config, options);
 }
 
 export async function loadConfig({
   cwd = process.cwd(),
 }: LoadOptions = {}): Promise<ResolvedConfig> {
   const file = discover(cwd);
-  if (file?.endsWith('.js'))
-    return normalize((await import(pathToFileURL(file).href)).default, file);
-  return readConfig(file);
+  const config = file?.endsWith('.js')
+    ? normalize((await import(pathToFileURL(file).href)).default, file)
+    : readConfig(file);
+  return resolveSettings(config, {});
+}
+
+// Cache file discovery only. Each new logger reads its own environment snapshot.
+function resolveSettings(config: ResolvedConfig, options: LogachuConfig) {
+  const { LOGACHU_LEVEL, LOGACHU_FORMAT, LOGACHU_ENABLED } = process.env;
+  const enabled =
+    LOGACHU_ENABLED === 'true'
+      ? true
+      : LOGACHU_ENABLED === 'false'
+        ? false
+        : LOGACHU_ENABLED;
+  const {
+    level = LOGACHU_LEVEL,
+    format = LOGACHU_FORMAT,
+    enabled: active = enabled,
+  } = options;
+  return normalize(
+    { ...options, level, format, enabled: active },
+    config.configPath,
+    config
+  );
 }
 
 function normalize(
@@ -143,6 +165,7 @@ function normalize(
     throw new Error('Expected a configuration object');
   }
   const {
+    enabled = defaults.enabled,
     name = defaults.name,
     defaults: fields = defaults.defaults,
     format = defaults.format,
@@ -159,6 +182,8 @@ function normalize(
     if (value !== undefined && value !== 'text' && value !== 'json')
       throw new Error('Invalid format');
   }
+  if (enabled !== undefined && typeof enabled !== 'boolean')
+    throw new Error('Invalid enabled');
   checkFormat(format);
   if (
     fields !== undefined &&
@@ -185,6 +210,7 @@ function normalize(
   return {
     name,
     defaults: fields,
+    enabled,
     format,
     redact: Array.isArray(redact) ? [...redact] : redact,
     level,

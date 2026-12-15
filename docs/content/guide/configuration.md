@@ -90,6 +90,22 @@ await audit.shutdown();
 
 `logachu(options)` starts with discovered settings. Inline options override matching keys. A supplied `transports` array replaces the whole list, so the example above only writes to the audit file. Set at least one destination.
 
+## Environment variables
+
+```sh
+LOGACHU_LEVEL=warn LOGACHU_FORMAT=json LOGACHU_ENABLED=true node app.mjs
+```
+
+For each setting, inline options take precedence over environment variables, followed by the config file and built-in defaults. Each new logger reads the environment once. Changes do not reconfigure existing loggers.
+
+| Variable | Accepted values |
+| --- | --- |
+| `LOGACHU_LEVEL` | A [log level](outputs.md), such as `debug`, `info` or `silent` |
+| `LOGACHU_FORMAT` | `json` or `text` |
+| `LOGACHU_ENABLED` | `true` or `false` |
+
+Explicit transport levels and formats still override logger settings. Setting `enabled: false` disables all destinations, including children, even if the logger level later changes. Invalid settings fail during initialization.
+
 ## Another directory
 
 ```js
