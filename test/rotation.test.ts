@@ -81,14 +81,20 @@ test('path-only rotation, UTF-8 bytes, exact boundary, oversized record and embe
   expect(await read('utf-4.log')).toMatch(/INFO: a\\nb\n$/);
 });
 
-test.each(['hourly', 'daily'] as const)(
-  'uses UTC record timestamps for %s rotation',
-  async (interval) => {
+test.each([
+  ['hourly', 'text'],
+  ['daily', 'text'],
+  ['hourly', 'json'],
+  ['daily', 'json'],
+] as const)(
+  'uses UTC record timestamps for %s rotation in %s',
+  async (interval, format) => {
     jest.useFakeTimers({
       doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
     });
     jest.setSystemTime(new Date('2026-01-01T22:59:59Z'));
     const logger = create({
+      format,
       filename: '{name}-{date}-{index}.log',
       rotation: { interval, maxLines: 5 },
     });
@@ -96,7 +102,7 @@ test.each(['hourly', 'daily'] as const)(
     jest.setSystemTime(new Date('2026-01-01T23:00:00Z'));
     logger.info('second');
     jest.setSystemTime(new Date('2026-01-02T00:00:00Z'));
-    logger.info('third');
+    logger.info('third', { 0: 'numeric' });
     await logger.flush();
     expect((await readdir(dir)).length).toBe(interval === 'daily' ? 2 : 3);
     expect(
@@ -198,7 +204,7 @@ test('does not overwrite a conflicting archive or lose subsequent records', asyn
   await logger.flush();
   await writeFile(join(dir, 'app-name-logs-1.log.gz'), 'existing');
   logger.info('second');
-  logger.info('third');
+  logger.info('third', { 0: 'numeric' });
   await expect(logger.flush()).rejects.toMatchObject({ code: 'EEXIST' });
   expect(warning).toHaveBeenCalled();
   expect(await read('app-name-logs-1.log.gz')).toBe('existing');
@@ -229,7 +235,7 @@ test('uses the earliest size or line threshold and keeps only the active file wh
   });
   logger.info('x'.repeat(990));
   logger.info('second');
-  logger.info('third');
+  logger.info('third', { 0: 'numeric' });
   logger.info('fourth');
   await logger.flush();
   expect(await readdir(dir)).toEqual(['app-name-logs-3.log']);

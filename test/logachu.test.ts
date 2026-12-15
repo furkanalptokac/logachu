@@ -88,6 +88,8 @@ test('loads JSON relative to the specified directory', async () => {
 
 test.each([
   ['{', 'Invalid JSON'],
+  ['{"format":"yaml"}', 'Invalid format'],
+  ['{"transports":[{"type":"console","format":null}]}', 'Invalid format'],
   ['{"level":"verbose"}', 'Invalid level'],
   ['{"transports":[{"type":"file","path":false}]}', 'Invalid file path'],
   ['{"transports":[{"type":"network"}]}', 'Unknown transport'],
@@ -137,4 +139,28 @@ test('reports queue overflow and recovers for the next batch', async () => {
   logger.info('recovered');
   await logger.flush();
   expect(await readFile(path, 'utf8')).toContain('INFO: recovered');
+});
+
+test('uses JSON defaults from disk and supports text overrides per transport', async () => {
+  await writeFile(join(cwd, 'logachu.config.json'), '{"format":"json"}');
+  const output = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const logger = logachu({
+    transports: [
+      { type: 'console', colorize: true },
+      { type: 'file', format: 'text' },
+    ],
+  });
+  logger.info('ok', { id: 7, level: 'fake', timestamp: 0, message: 'fake' });
+  await logger.flush();
+  expect(JSON.parse(output.mock.calls[0][0])).toEqual({
+    id: 7,
+    level: 'info',
+    message: 'ok',
+    timestamp: expect.stringMatching(/Z$/),
+  });
+  expect(await readFile(join(cwd, 'logs/logachu.log'), 'utf8')).toContain(
+    'INFO: ok'
+  );
+  logachu({ format: 'text' }).info('inline');
+  expect(output.mock.calls[1][0]).toContain('INFO: inline');
 });

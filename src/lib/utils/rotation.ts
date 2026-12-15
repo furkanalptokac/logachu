@@ -228,7 +228,9 @@ export class Rotation {
     // A single queued batch may span several files. Split only between records.
     for (let pos = 0; pos < data.length; ) {
       const end = data.indexOf('\n', pos) + 1;
-      const period = data.slice(pos + 1, pos + 1 + this.#periodLength);
+      // Records start with either [<ISO> or {"timestamp":"<ISO>.
+      const offset = pos + (data[pos] === '[' ? 1 : '{"timestamp":"'.length);
+      const period = data.slice(offset, offset + this.#periodLength);
       const bytes = Buffer.byteLength(data.slice(pos, end));
       const active = this.#active;
       if (

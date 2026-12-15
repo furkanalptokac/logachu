@@ -7,6 +7,7 @@ import type {
   LogachuConfig,
   ConsoleTransportConfig,
   LogLevel,
+  LogFormat,
 } from '../../types';
 import { fileOptions, type FileOptions } from './file-options';
 import { CANDIDATES, DEFAULT_CONFIG } from '../../constants';
@@ -17,6 +18,7 @@ export interface LoadOptions {
 
 export type ResolvedConfig = {
   name?: string;
+  format?: LogFormat;
   level: LogLevel;
   transports: (ConsoleTransportConfig | FileOptions)[];
   configPath?: string;
@@ -138,6 +140,7 @@ function normalize(
   configPath?: string,
   defaults: Required<Pick<LogachuConfig, 'level' | 'transports'>> & {
     name?: string;
+    format?: LogFormat;
   } = DEFAULT_CONFIG
 ): ResolvedConfig {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || 'then' in raw) {
@@ -145,6 +148,7 @@ function normalize(
   }
   const {
     name = defaults.name,
+    format = defaults.format,
     level = defaults.level,
     transports = defaults.transports,
   } = raw as LogachuConfig;
@@ -153,6 +157,11 @@ function normalize(
     (typeof name !== 'string' || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(name))
   )
     throw new Error('Invalid name');
+  function checkFormat(value?: LogFormat) {
+    if (value !== undefined && value !== 'text' && value !== 'json')
+      throw new Error('Invalid format');
+  }
+  checkFormat(format);
   const valid = (value: LogLevel) =>
     ['debug', 'info', 'warn', 'error'].includes(value);
   if (!valid(level)) {
@@ -164,9 +173,11 @@ function normalize(
   const baseDir = configPath ? dirname(configPath) : process.cwd();
   return {
     name,
+    format,
     level,
     configPath,
     transports: transports.map((t) => {
+      checkFormat(t?.format);
       if (t?.level !== undefined && !valid(t.level))
         throw new Error('Invalid transport level');
       if (t?.type === 'console') {

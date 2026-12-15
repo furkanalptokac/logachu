@@ -1,10 +1,13 @@
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
+export type LogFormat = 'text' | 'json';
+
 export type Meta = Record<string, unknown> | undefined;
 
 export interface ConsoleTransportConfig {
   type: 'console';
   level?: LogLevel;
+  format?: LogFormat;
   colorize?: boolean;
 }
 
@@ -23,6 +26,7 @@ export interface RetentionConfig {
 export interface FileTransportConfig {
   type: 'file';
   level?: LogLevel;
+  format?: LogFormat;
   path?: string;
   filename?: string;
   rotation?: RotationConfig;
@@ -34,5 +38,6 @@ export type TransportConfig = ConsoleTransportConfig | FileTransportConfig;
 export interface LogachuConfig {
   name?: string;
   level?: LogLevel;
+  format?: LogFormat;
   transports?: TransportConfig[];
 }

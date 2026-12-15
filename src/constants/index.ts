@@ -7,7 +7,9 @@ export const CANDIDATES = [
   JSON_CONFIG,
 ];
 
-export const DEFAULT_CONFIG: Required<Omit<LogachuConfig, 'name'>> = {
+export const DEFAULT_CONFIG: Required<
+  Pick<LogachuConfig, 'level' | 'transports'>
+> = {
   level: 'info',
   transports: [{ type: 'console' }],
 } as const;

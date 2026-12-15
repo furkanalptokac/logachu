@@ -23,3 +23,22 @@ export const formatText = (
     ? text + ' ' + JSON.stringify(meta)
     : text;
 };
+
+export function formatJson(
+  timestamp: string,
+  level: LogLevel,
+  message: string,
+  meta?: Record<string, unknown>
+) {
+  // Keep the timestamp first for rotation, even for numeric metadata keys.
+  const header = JSON.stringify({ timestamp, level, message });
+  if (!meta) return header;
+  const fields = JSON.stringify({
+    ...meta,
+    timestamp: undefined,
+    level: undefined,
+    message: undefined,
+    toJSON: undefined,
+  });
+  return fields === '{}' ? header : header.slice(0, -1) + ',' + fields.slice(1);
+}

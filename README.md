@@ -74,7 +74,22 @@ logger.error('Import failed', { reason: 'Missing required column' });
 | `error` | Errors only |
 
 Console output sends `debug` and `info` to stdout, and `warn` and `error`
-to stderr. All destinations use the same text format and UTC timestamps.
+to stderr. Timestamps are UTC. Output defaults to text. Set `format: 'json'` on the
+logger or any transport for newline-delimited JSON. A transport setting
+takes precedence. JSON output never includes ANSI colors.
+
+```ts
+import logachu from 'logachu';
+
+const log = logachu({ format: 'json' });
+log.info('Import complete', { rows: 240 });
+```
+
+```json
+{"timestamp":"2026-12-12T09:15:42.031Z","level":"info","message":"Import complete","rows":240}
+```
+
+JSON reserves `timestamp`, `level`, `message` and `toJSON` at the top level.
 
 The optional second argument adds metadata to a message. Logachu serializes
 it with `JSON.stringify`. Pass only fields you intend to record. Logachu does
