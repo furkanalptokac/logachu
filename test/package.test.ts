@@ -51,7 +51,7 @@ test('TypeScript consumers can import and require the installed package without 
     const config = defineConfig({ level: 'debug', transports: [{ type: 'console' }] });
     shared.level = 'trace';
     if (!shared.isLevelEnabled('trace')) throw Error('Level check failed');
-    shared.trace('before');
+    shared.trace('before', () => ({phase:'startup'}));
     shared.level = 'silent';
     shared.fatal(new Error('muted'));
     shared.level = 'info';

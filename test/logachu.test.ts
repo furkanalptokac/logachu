@@ -371,3 +371,38 @@ test('level queries require at least one accepting transport', () => {
   expect(log.isLevelEnabled('info')).toBe(false);
   expect(log.isLevelEnabled('warn')).toBe(true);
 });
+
+test('lazy metadata executes once across formats and only after filtering', async () => {
+  const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const build = jest.fn(() => ({ token: 'private', count: BigInt(10) }));
+  const log = logachu({
+    redact: true,
+    transports: [
+      { type: 'console' },
+      { type: 'file', path: 'lazy.log', format: 'json' },
+    ],
+  });
+  log.debug('skipped', build);
+  expect(build).not.toHaveBeenCalled();
+  log.child({ app: 'api' }).info('computed', build);
+  await log.shutdown();
+  log.info('ignored', build);
+  expect(build).toHaveBeenCalledTimes(1);
+  expect(out.mock.calls[0][0]).toContain('"token":"[REDACTED]"');
+  expect(
+    JSON.parse(await readFile(join(cwd, 'lazy.log'), 'utf8'))
+  ).toMatchObject({ app: 'api', token: '[REDACTED]', count: '10' });
+});
+test('lazy errors preserve the log message and skip failed metadata', () => {
+  const out = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  const log = logachu({ format: 'json' });
+  log.error(new Error('retry'), () => {
+    throw Error('private');
+  });
+  expect(out.mock.calls[0][0]).not.toContain('private');
+  expect(JSON.parse(out.mock.calls[0][0])).toMatchObject({
+    message: 'retry',
+    metadata: '[Unserializable]',
+    error: { message: 'retry' },
+  });
+});

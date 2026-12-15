@@ -1,7 +1,7 @@
 import { version } from '../../package.json';
 import { metadata, redactions } from './utils/metadata';
 import { FileWriter } from './utils/file-writer';
-import type { LogachuConfig, LogLevel, Meta } from '../types';
+import type { LogachuConfig, LogLevel, Meta, LogMeta } from '../types';
 import {
   loadConfig as load,
   localConfig,
@@ -106,34 +106,34 @@ export class Logachu {
     );
   }
 
-  trace(message: string, meta?: Meta): void {
+  trace(message: string, meta?: LogMeta): void {
     this.#log('trace', message, meta);
   }
 
-  debug(message: string, meta?: Meta): void {
+  debug(message: string, meta?: LogMeta): void {
     this.#log('debug', message, meta);
   }
 
-  info(message: string, meta?: Meta): void {
+  info(message: string, meta?: LogMeta): void {
     this.#log('info', message, meta);
   }
 
-  warn(message: string, meta?: Meta): void {
+  warn(message: string, meta?: LogMeta): void {
     this.#log('warn', message, meta);
   }
 
-  error(message: string | Error, meta?: Meta | Error): void {
+  error(message: string | Error, meta?: LogMeta | Error): void {
     this.#log('error', message, meta);
   }
 
-  fatal(message: string | Error, meta?: Meta | Error): void {
+  fatal(message: string | Error, meta?: LogMeta | Error): void {
     this.#log('fatal', message, meta);
   }
 
   #log(
     level: Exclude<LogLevel, 'silent'>,
     input: string | Error,
-    meta?: Meta | Error
+    meta?: LogMeta | Error
   ): void {
     if (this.#lifecycle.closing || this.level === 'silent') return;
     let timestamp, text, json, fields;
@@ -144,6 +144,13 @@ export class Logachu {
       if (!timestamp) {
         timestamp = new Date().toISOString();
         const error = typeof input === 'string' ? undefined : input;
+        if (typeof meta === 'function') {
+          try {
+            meta = meta();
+          } catch {
+            meta = { metadata: '[Unserializable]' };
+          }
+        }
         fields = metadata(meta, error, this.#redact);
         if (this.#bindings)
           fields = fields ? { ...this.#bindings, ...fields } : this.#bindings;

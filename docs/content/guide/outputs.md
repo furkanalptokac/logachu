@@ -52,6 +52,18 @@ if (logger.isLevelEnabled('debug')) {
 }
 ```
 
+## Lazy metadata
+
+Pass a synchronous function as the second argument to any log method. Logachu calls it once per accepted event, even with several destinations. When every transport filters the event, it skips the function entirely.
+
+```js
+import { logger } from 'logachu';
+
+logger.debug('Memory usage', () => ({ memory: process.memoryUsage() }));
+```
+
+The result follows the same merging, serialization and redaction rules as ordinary metadata. If the function throws, the event retains its message with `metadata: '[Unserializable]'`. Async callbacks are unsupported.
+
 ## Text and JSON
 
 Text uses a UTC timestamp, an uppercase severity, the message and optional serialized metadata. `colorize` adds ANSI colors to console text.

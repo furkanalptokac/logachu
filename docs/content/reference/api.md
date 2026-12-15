@@ -53,13 +53,13 @@ The shared logger, independent instances and children support the same calls.
 | `flush()` | Promise for completion of pending file writes |
 | `shutdown()` | Promise for final shutdown of the entire family |
 
-Log methods return `void`. Supply a string message and optional `Record<string, unknown>` metadata. `error()` and `fatal()` also accept an Error as the first argument or as the second argument after a message. See [error examples](../guide/metadata.md#preserve-error-details).
+Log methods return `void`. Supply a string message and optional metadata as a record or [synchronous function](../guide/outputs.md#lazy-metadata). `error()` and `fatal()` also accept an Error as the first argument or as the second argument after a message. See [error examples](../guide/metadata.md#preserve-error-details).
 
 ## Public types
 
 ```ts
 import type {
-  Logachu, LogachuConfig, LogLevel, LogFormat, Meta,
+  Logachu, LogachuConfig, LogLevel, LogFormat, Meta, LogMeta,
   TransportConfig, ConsoleTransportConfig, FileTransportConfig,
   RotationConfig, RetentionConfig, LoadOptions, ResolvedConfig,
 } from 'logachu';

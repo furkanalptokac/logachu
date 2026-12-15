@@ -11,6 +11,8 @@ export type LogFormat = 'text' | 'json';
 
 export type Meta = Record<string, unknown> | undefined;
 
+export type LogMeta = Meta | (() => Meta);
+
 export interface ConsoleTransportConfig {
   type: 'console';
   level?: LogLevel;
