@@ -88,6 +88,8 @@ test('loads JSON relative to the specified directory', async () => {
 
 test.each([
   ['{', 'Invalid JSON'],
+  ['{"defaults":[]}', 'Invalid defaults'],
+  ['{"defaults":null}', 'Invalid defaults'],
   ['{"redact":"true"}', 'Invalid redact'],
   ['{"redact":["token",null]}', 'Invalid redact'],
   ['{"format":"yaml"}', 'Invalid format'],
@@ -301,4 +303,41 @@ test('shutdown and overlapping flush report file errors consistently', async () 
     'rejected',
   ]);
   expect(await readFile(join(cwd, 'ok.log'), 'utf8')).toContain('sent');
+});
+
+test('default fields are snapshotted, redacted and overridden by child and event fields', () => {
+  const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const defaults = {
+    service: 'api',
+    region: 'east',
+    details: { token: 'private', build: 1 },
+  };
+  const log = logachu({ format: 'json', redact: true, defaults });
+  defaults.details.build = 2;
+  const child = log.child({ region: 'west' });
+  child.info('one');
+  child.info('two', { region: 'south', service: 'job' });
+  log.info('three');
+  expect(out.mock.calls.map(([line]) => JSON.parse(line))).toMatchObject([
+    {
+      service: 'api',
+      region: 'west',
+      details: { token: '[REDACTED]', build: 1 },
+    },
+    { service: 'job', region: 'south' },
+    { service: 'api', region: 'east' },
+  ]);
+});
+test('loads default fields from config and replaces them with inline defaults', async () => {
+  await writeFile(
+    join(cwd, 'logachu.config.json'),
+    '{"defaults":{"service":"file"}}'
+  );
+  const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  logachu().info('one');
+  (await logachu.fromConfig()).info('two');
+  logachu({ defaults: { region: 'west' } }).info('three');
+  expect(out.mock.calls[0][0]).toContain('{"service":"file"}');
+  expect(out.mock.calls[1][0]).toContain('{"service":"file"}');
+  expect(out.mock.calls[2][0]).toContain('{"region":"west"}');
 });

@@ -2,6 +2,23 @@
 
 Available in **v0.2.0**. Use `child()` to attach fields to a group of records. Each call returns a logger with the same outputs, queue and rotation state.
 
+## Set common fields
+
+Set `defaults` once to add the same fields to every log from an instance and its children.
+
+```js
+import logachu from 'logachu';
+import { hostname } from 'node:os';
+
+const log = logachu({
+  defaults: { service: 'billing', environment: 'production', host: hostname() },
+  redact: true,
+});
+log.info('Worker ready');
+```
+
+Logachu snapshots and redacts defaults at initialization. Inline defaults replace the config file's entire defaults object. Child and event fields can override individual keys.
+
 ## Attach a request ID
 
 ```js

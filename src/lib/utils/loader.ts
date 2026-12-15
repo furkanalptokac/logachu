@@ -16,11 +16,8 @@ export interface LoadOptions {
   cwd?: string;
 }
 
-export type ResolvedConfig = {
-  name?: string;
-  format?: LogFormat;
-  redact?: LogachuConfig['redact'];
-  level: LogLevel;
+type Settings = Omit<LogachuConfig, 'transports'> & { level: LogLevel };
+export type ResolvedConfig = Settings & {
   transports: (ConsoleTransportConfig | FileOptions)[];
   configPath?: string;
 };
@@ -139,17 +136,15 @@ export async function loadConfig({
 function normalize(
   raw: unknown,
   configPath?: string,
-  defaults: Required<Pick<LogachuConfig, 'level' | 'transports'>> & {
-    name?: string;
-    format?: LogFormat;
-    redact?: LogachuConfig['redact'];
-  } = DEFAULT_CONFIG
+  defaults: Settings &
+    Required<Pick<LogachuConfig, 'transports'>> = DEFAULT_CONFIG
 ): ResolvedConfig {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || 'then' in raw) {
     throw new Error('Expected a configuration object');
   }
   const {
     name = defaults.name,
+    defaults: fields = defaults.defaults,
     format = defaults.format,
     redact = defaults.redact,
     level = defaults.level,
@@ -165,6 +160,11 @@ function normalize(
       throw new Error('Invalid format');
   }
   checkFormat(format);
+  if (
+    fields !== undefined &&
+    (!fields || typeof fields !== 'object' || Array.isArray(fields))
+  )
+    throw new Error('Invalid defaults');
   if (
     redact !== undefined &&
     typeof redact !== 'boolean' &&
@@ -184,6 +184,7 @@ function normalize(
   const baseDir = configPath ? dirname(configPath) : process.cwd();
   return {
     name,
+    defaults: fields,
     format,
     redact: Array.isArray(redact) ? [...redact] : redact,
     level,

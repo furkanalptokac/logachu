@@ -36,6 +36,7 @@ export class Logachu {
       return;
     }
     this.#redact = redactions(cfg.redact);
+    this.#bindings = metadata(cfg.defaults, undefined, this.#redact);
     this.#outputs = cfg.transports.map((t) => ({
       json: (t.format ?? cfg.format) === 'json',
       level: t.level,

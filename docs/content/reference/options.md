@@ -7,12 +7,13 @@ These fields work in configuration files and in `logachu(options)`. See [configu
 | Field | Accepted values | Default |
 | --- | --- | --- |
 | `name` | Filename token value. Start with a letter or digit, followed by letters, digits, dots, underscores or hyphens. | `logachu` |
+| `defaults` | Shared metadata object. Child and event fields take precedence. | No fields |
 | `level` | `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent` | `info` |
 | `format` | `text` or `json` | `text` |
 | `redact` | Boolean or array of additional [sensitive keys](../guide/metadata.md#redaction) | `false` |
 | `transports` | Non-empty array of console or file transports | One console transport |
 
-`name` controls filename expansion. To add a service name to records, use [`child({ service: 'billing' })`](../guide/children.md).
+`name` controls filename expansion. To add a service name to records, set `defaults: { service: 'billing' }` or use a [child logger](../guide/children.md).
 
 ## TransportConfig
 
