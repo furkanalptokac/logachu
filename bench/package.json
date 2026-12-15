@@ -1,0 +1,7 @@
+{
+  "name": "logachu-bench",
+  "private": true,
+  "type": "module",
+  "scripts": { "compare": "node compare.mjs" },
+  "devDependencies": { "pino": "10.4.0", "winston": "3.19.0" }
+}
