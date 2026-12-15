@@ -42,3 +42,38 @@ test('preserves errors nested inside arrays and stops cyclic causes', () => {
   expect(out.mock.calls[0][0]).toContain('"message":"bad"');
   expect(Object.keys(err)).toEqual([]);
 });
+
+test.each(['text', 'json'] as const)(
+  'masks nested fields and custom error properties in %s without mutating inputs',
+  (format) => {
+    const out = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const user = Object.freeze({ Password: 'raw', email: 'raw', id: 1 });
+    const err = Object.assign(new Error('denied'), { token: 'raw' });
+    const log = logachu({ format, redact: ['email'] });
+    log.error(err, {
+      users: [user],
+      headers: { Authorization: 'raw', 'X-API-Key': 'raw' },
+      request: { toJSON: () => ({ token: 'raw' }), cookie: 'raw' },
+    });
+    const line = out.mock.calls[0][0];
+    expect(line).not.toContain('raw');
+    expect(line.match(/\[REDACTED\]/g)).toHaveLength(6);
+    expect(line).toContain('"id":1');
+    expect(user.Password).toBe('raw');
+    expect(err.token).toBe('raw');
+  }
+);
+
+test('skips sensitive getters and preserves opt-out behavior', () => {
+  const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  logachu({ redact: true }).info('test', {
+    get password() {
+      throw Error('should not read');
+    },
+  });
+  logachu({ redact: false }).info('test', { password: 'original' });
+  expect(out.mock.calls[0][0]).toContain('[REDACTED]');
+  expect(out.mock.calls[1][0]).toContain('original');
+});

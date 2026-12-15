@@ -88,6 +88,8 @@ test('loads JSON relative to the specified directory', async () => {
 
 test.each([
   ['{', 'Invalid JSON'],
+  ['{"redact":"true"}', 'Invalid redact'],
+  ['{"redact":["token",null]}', 'Invalid redact'],
   ['{"format":"yaml"}', 'Invalid format'],
   ['{"transports":[{"type":"console","format":null}]}', 'Invalid format'],
   ['{"level":"verbose"}', 'Invalid level'],

@@ -19,6 +19,7 @@ export interface LoadOptions {
 export type ResolvedConfig = {
   name?: string;
   format?: LogFormat;
+  redact?: LogachuConfig['redact'];
   level: LogLevel;
   transports: (ConsoleTransportConfig | FileOptions)[];
   configPath?: string;
@@ -141,6 +142,7 @@ function normalize(
   defaults: Required<Pick<LogachuConfig, 'level' | 'transports'>> & {
     name?: string;
     format?: LogFormat;
+    redact?: LogachuConfig['redact'];
   } = DEFAULT_CONFIG
 ): ResolvedConfig {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || 'then' in raw) {
@@ -149,6 +151,7 @@ function normalize(
   const {
     name = defaults.name,
     format = defaults.format,
+    redact = defaults.redact,
     level = defaults.level,
     transports = defaults.transports,
   } = raw as LogachuConfig;
@@ -162,6 +165,13 @@ function normalize(
       throw new Error('Invalid format');
   }
   checkFormat(format);
+  if (
+    redact !== undefined &&
+    typeof redact !== 'boolean' &&
+    (!Array.isArray(redact) ||
+      !redact.every((k) => typeof k === 'string' && k.trim()))
+  )
+    throw new Error('Invalid redact');
   const valid = (value: LogLevel) =>
     ['debug', 'info', 'warn', 'error'].includes(value);
   if (!valid(level)) {
@@ -174,6 +184,7 @@ function normalize(
   return {
     name,
     format,
+    redact: Array.isArray(redact) ? [...redact] : redact,
     level,
     configPath,
     transports: transports.map((t) => {

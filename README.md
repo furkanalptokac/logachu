@@ -97,9 +97,17 @@ Direct errors appear under `error`. Logachu preserves the name, message,
 stack, code, cause chain and enumerable custom fields. Error messages
 and stack traces can contain sensitive data.
 
-The optional second argument adds metadata to a message. Logachu serializes
-it with `JSON.stringify`. Pass only fields you intend to record. Logachu does
-not redact secrets, and circular references or `BigInt` values can throw.
+### Sensitive fields
+
+Set `redact: true` to replace sensitive metadata values with `[REDACTED]`
+in both formats. Matching is case-insensitive at every depth, including
+arrays and error properties. Built-in keys are `password`, `secret`, `token`,
+`authorization`, `cookie`, `set-cookie`, `apiKey`, `api_key`, `x-api-key`,
+`accessToken`, `access_token`, `refreshToken` and `refresh_token`.
+
+Use `redact: ['email', 'cardNumber']` to extend that list. Redaction is off
+by default. Only exact field names match. Keep secrets out of free text,
+including log messages, exception messages and stack traces.
 
 ## Configuration
 

@@ -1,5 +1,5 @@
 import { version } from '../../package.json';
-import { metadata } from './utils/metadata';
+import { metadata, redactions } from './utils/metadata';
 import { FileWriter } from './utils/file-writer';
 import type { LogachuConfig, LogLevel, Meta } from '../types';
 import {
@@ -13,6 +13,7 @@ import { formatJson, formatText, writeConsole } from './utils';
 
 export class Logachu {
   level: LogLevel;
+  #redact?: Set<string>;
   #outputs: {
     json: boolean;
     level?: LogLevel;
@@ -22,6 +23,7 @@ export class Logachu {
 
   private constructor(cfg: ResolvedConfig) {
     this.level = cfg.level;
+    this.#redact = redactions(cfg.redact);
     this.#outputs = cfg.transports.map((t) => ({
       json: (t.format ?? cfg.format) === 'json',
       level: t.level,
@@ -78,7 +80,7 @@ export class Logachu {
         timestamp = new Date().toISOString();
         const error = typeof input === 'string' ? undefined : input;
         message = typeof input === 'string' ? input : input.message;
-        fields = metadata(meta, error);
+        fields = metadata(meta, error, this.#redact);
       }
       const payload = output.json
         ? (json ??= formatJson(timestamp, level, message, fields))

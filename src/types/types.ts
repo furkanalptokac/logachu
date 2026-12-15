@@ -37,6 +37,7 @@ export type TransportConfig = ConsoleTransportConfig | FileTransportConfig;
 
 export interface LogachuConfig {
   name?: string;
+  redact?: boolean | readonly string[];
   level?: LogLevel;
   format?: LogFormat;
   transports?: TransportConfig[];
