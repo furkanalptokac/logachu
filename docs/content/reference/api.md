@@ -42,6 +42,7 @@ The shared logger, independent instances and children support the same calls.
 | Member | Behavior |
 | --- | --- |
 | `level: LogLevel` | Read or change the minimum level for this instance |
+| `isLevelEnabled(level)` | True if any destination accepts this severity on this logger |
 | `trace(message, meta?)` | Detailed diagnostic event |
 | `debug(message, meta?)` | Debug event |
 | `info(message, meta?)` | Informational event |

@@ -40,6 +40,18 @@ A threshold includes its own severity and every level below it in this table. `f
 
 `log.level = 'silent'` disables every destination on that logger. Set a single transport to `silent` to disable only that destination. Existing children keep their own levels.
 
+## Check a level
+
+Use `isLevelEnabled()` before expensive diagnostic work. It considers transport overrides and returns false for a silent or closed logger. It checks filtering only. It cannot predict disk errors or queue capacity.
+
+```js
+import { logger } from 'logachu';
+
+if (logger.isLevelEnabled('debug')) {
+  logger.debug('Memory usage', process.memoryUsage());
+}
+```
+
 ## Text and JSON
 
 Text uses a UTC timestamp, an uppercase severity, the message and optional serialized metadata. `colorize` adds ANSI colors to console text.

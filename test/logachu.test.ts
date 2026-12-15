@@ -341,3 +341,33 @@ test('loads default fields from config and replaces them with inline defaults', 
   expect(out.mock.calls[1][0]).toContain('{"service":"file"}');
   expect(out.mock.calls[2][0]).toContain('{"region":"west"}');
 });
+
+test('level queries follow explicit thresholds, child levels, silence and shared shutdown', async () => {
+  const log = logachu({
+    level: 'error',
+    transports: [{ type: 'console', level: 'debug' }, { type: 'file' }],
+  });
+  expect(log.isLevelEnabled('debug')).toBe(true);
+  expect(log.isLevelEnabled('trace')).toBe(false);
+  expect(log.isLevelEnabled('silent')).toBe(false);
+  const child = log.child({});
+  child.level = 'trace';
+  expect(child.isLevelEnabled('trace')).toBe(true);
+  log.level = 'silent';
+  expect(log.isLevelEnabled('fatal')).toBe(false);
+  expect(child.isLevelEnabled('info')).toBe(true);
+  const done = log.shutdown();
+  expect(child.isLevelEnabled('error')).toBe(false);
+  await done;
+});
+test('level queries require at least one accepting transport', () => {
+  const log = logachu({
+    level: 'trace',
+    transports: [
+      { type: 'console', level: 'silent' },
+      { type: 'console', level: 'warn' },
+    ],
+  });
+  expect(log.isLevelEnabled('info')).toBe(false);
+  expect(log.isLevelEnabled('warn')).toBe(true);
+});

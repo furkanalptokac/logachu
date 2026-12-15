@@ -94,6 +94,18 @@ export class Logachu {
     return msg;
   }
 
+  isLevelEnabled(level: LogLevel): boolean {
+    return (
+      !this.#lifecycle.closing &&
+      this.level !== 'silent' &&
+      level !== 'silent' &&
+      this.#outputs.some(
+        (output) =>
+          LEVEL_ORDER[level] >= LEVEL_ORDER[output.level ?? this.level]
+      )
+    );
+  }
+
   trace(message: string, meta?: Meta): void {
     this.#log('trace', message, meta);
   }

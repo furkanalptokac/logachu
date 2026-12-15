@@ -30,6 +30,9 @@ export const logger: Pick<Logachu, keyof Logachu> = {
   set level(value) {
     current().level = value;
   },
+  isLevelEnabled(level) {
+    return current().isLevelEnabled(level);
+  },
   trace(message, meta) {
     current().trace(message, meta);
   },

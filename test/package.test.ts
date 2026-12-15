@@ -50,6 +50,7 @@ test('TypeScript consumers can import and require the installed package without 
     import Logachu, { loadConfig, logachu, logger as shared, defineConfig, type LogLevel } from 'logachu';
     const config = defineConfig({ level: 'debug', transports: [{ type: 'console' }] });
     shared.level = 'trace';
+    if (!shared.isLevelEnabled('trace')) throw Error('Level check failed');
     shared.trace('before');
     shared.level = 'silent';
     shared.fatal(new Error('muted'));
