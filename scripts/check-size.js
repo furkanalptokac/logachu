@@ -12,8 +12,8 @@ function check(label, bytes, limit) {
   if (bytes > limit) process.exitCode = 1;
 }
 
-check('Archive', pkg.size, 14500);
-check('Unpacked', pkg.unpackedSize, 36000);
+check('Archive', pkg.size, 10500);
+check('Unpacked', pkg.unpackedSize, 24500);
 function entrySize(path) {
   const file = pkg.files.find((entry) => entry.path === path);
   if (!file) throw new Error(`Missing package entry: ${path}`);
