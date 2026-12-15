@@ -1,20 +1,27 @@
 import type { LogLevel } from '../../types';
 
-const colors = { debug: 36, info: 32, warn: 33, error: 31 };
+const colors = {
+  trace: 90,
+  debug: 36,
+  info: 32,
+  warn: 33,
+  error: 31,
+  fatal: 35,
+};
 export const writeConsole = (
-  level: LogLevel,
+  level: Exclude<LogLevel, 'silent'>,
   text: string,
   colorize = false
 ) => {
   if (colorize) text = `\x1b[${colors[level]}m${text}\x1b[0m`;
   if (level === 'warn') console.warn(text);
-  else if (level === 'error') console.error(text);
+  else if (level === 'error' || level === 'fatal') console.error(text);
   else console.log(text);
 };
 
 export const formatText = (
   time: string,
-  level: LogLevel,
+  level: Exclude<LogLevel, 'silent'>,
   message: string,
   meta?: Record<string, unknown>
 ): string => {
@@ -26,7 +33,7 @@ export const formatText = (
 
 export function formatJson(
   timestamp: string,
-  level: LogLevel,
+  level: Exclude<LogLevel, 'silent'>,
   message: string,
   meta?: Record<string, unknown>
 ) {

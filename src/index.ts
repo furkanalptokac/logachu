@@ -30,6 +30,9 @@ export const logger: Pick<Logachu, keyof Logachu> = {
   set level(value) {
     current().level = value;
   },
+  trace(message, meta) {
+    current().trace(message, meta);
+  },
   debug(message, meta) {
     current().debug(message, meta);
   },
@@ -41,6 +44,9 @@ export const logger: Pick<Logachu, keyof Logachu> = {
   },
   error(message, meta) {
     current().error(message, meta);
+  },
+  fatal(message, meta) {
+    current().fatal(message, meta);
   },
   child(bindings) {
     return current().child(bindings);

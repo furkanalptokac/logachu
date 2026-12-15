@@ -4,7 +4,7 @@ Logachu is a logging library for Node.js. It runs inside your application and
 writes timestamped messages to the console, a file, or both.
 
 Import the shared logger wherever you need it. With the default settings,
-Logachu writes `info`, `warn`, and `error` messages to the console.
+Logachu writes `info`, `warn`, `error` and `fatal` messages to the console.
 
 ```ts
 import { logger } from 'logachu';
@@ -68,13 +68,18 @@ logger.error('Import failed', { reason: 'Missing required column' });
 
 | Minimum level | Messages written |
 | --- | --- |
-| `debug` | Debug, info, warnings, and errors |
-| `info` (default) | Info, warnings, and errors |
-| `warn` | Warnings and errors |
-| `error` | Errors only |
+| `trace` | Every message |
+| `debug` | Debug and above |
+| `info` (default) | Info and above |
+| `warn` | Warnings and above |
+| `error` | Error and fatal |
+| `fatal` | Fatal only |
+| `silent` | No messages |
 
-Console output sends `debug` and `info` to stdout, and `warn` and `error`
-to stderr. Timestamps are UTC. Output defaults to text. Set `format: 'json'` on the
+Console output sends `trace`, `debug` and `info` to stdout and higher levels
+to stderr. `fatal()` accepts the same arguments as `error()` and leaves
+process shutdown to the application. Setting the logger to `silent` mutes
+all of its transports, including those with explicit thresholds. Timestamps are UTC. Output defaults to text. Set `format: 'json'` on the
 logger or any transport for newline-delimited JSON. A transport setting
 takes precedence. JSON output never includes ANSI colors.
 
@@ -260,8 +265,8 @@ export default defineConfig({
 });
 ```
 
-The console shows every level with ANSI colors. The numbered files receive
-`info` and above. Errors also go to `errors.log`. A transport's explicit
+The console shows debug and above with ANSI colors. The numbered files receive
+`info` and above. Errors and fatal messages also go to `errors.log`. A transport's explicit
 level overrides the logger level, even when the logger level changes.
 
 | Record in the numbered series | Output |
@@ -348,7 +353,7 @@ waits for pending file writes and rotation work but does not call `fsync` or dra
 | `await loadConfig(options?)` | Read resolved settings without creating a logger |
 | `await logachu.fromConfig(options?)` | Create an independent logger from a specified directory |
 | `logger.level` | Read or change the minimum severity at runtime |
-| `debug()`, `info()`, `warn()`, `error()` | Logger methods that accept a message and optional metadata |
+| `trace()`, `debug()`, `info()`, `warn()`, `error()`, `fatal()` | Logger methods that accept a message and optional metadata |
 | `logger.child(fields)` | Bind metadata and reuse existing outputs. |
 | `await logger.flush()` | Wait for pending file writes on this instance |
 

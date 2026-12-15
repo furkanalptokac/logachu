@@ -1,4 +1,11 @@
-export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+export type LogLevel =
+  | 'trace'
+  | 'debug'
+  | 'info'
+  | 'warn'
+  | 'error'
+  | 'fatal'
+  | 'silent';
 
 export type LogFormat = 'text' | 'json';
 

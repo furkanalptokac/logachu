@@ -216,3 +216,47 @@ test('siblings share ordered file writes, rotation and flush with their parent',
   ]);
   expect(await read(2)).toMatchObject([{ message: 'third', app: 'b' }]);
 });
+
+test('trace and fatal respect per-output thresholds and silent mutes every destination', async () => {
+  const out = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  const log = logachu({
+    level: 'fatal',
+    format: 'json',
+    transports: [
+      { type: 'console' },
+      { type: 'file', path: 'trace.log', level: 'trace' },
+      { type: 'console', level: 'silent' },
+    ],
+  });
+  log.trace('details');
+  log.error('handled');
+  log.fatal(new Error('critical'));
+  expect(out).not.toHaveBeenCalled();
+  expect(err).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(err.mock.calls[0][0])).toMatchObject({
+    level: 'fatal',
+    error: { message: 'critical' },
+  });
+  log.level = 'silent';
+  log.fatal('muted');
+  await log.flush();
+  const lines = (await readFile(join(cwd, 'trace.log'), 'utf8'))
+    .trim()
+    .split('\n');
+  expect(lines.map((line) => JSON.parse(line).level)).toEqual([
+    'trace',
+    'error',
+    'fatal',
+  ]);
+  log.level = 'trace';
+  log.trace('back');
+  expect(JSON.parse(out.mock.calls[0][0]).level).toBe('trace');
+  expect(err).toHaveBeenCalledTimes(1);
+});
+
+test('rejects inherited object keys as log levels', () => {
+  expect(() => logachu({ level: 'constructor' as never })).toThrow(
+    'Invalid level'
+  );
+});

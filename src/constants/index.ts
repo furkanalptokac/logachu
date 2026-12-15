@@ -15,8 +15,11 @@ export const DEFAULT_CONFIG: Required<
 } as const;
 
 export const LEVEL_ORDER: Record<LogLevel, number> = {
+  trace: 0,
   debug: 10,
   info: 20,
   warn: 30,
   error: 40,
+  fatal: 50,
+  silent: Infinity,
 } as const;

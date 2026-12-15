@@ -68,6 +68,10 @@ export class Logachu {
     return msg;
   }
 
+  trace(message: string, meta?: Meta): void {
+    this.#log('trace', message, meta);
+  }
+
   debug(message: string, meta?: Meta): void {
     this.#log('debug', message, meta);
   }
@@ -84,7 +88,16 @@ export class Logachu {
     this.#log('error', message, meta);
   }
 
-  #log(level: LogLevel, input: string | Error, meta?: Meta | Error): void {
+  fatal(message: string | Error, meta?: Meta | Error): void {
+    this.#log('fatal', message, meta);
+  }
+
+  #log(
+    level: Exclude<LogLevel, 'silent'>,
+    input: string | Error,
+    meta?: Meta | Error
+  ): void {
+    if (this.level === 'silent') return;
     let timestamp, text, json, fields;
     let message = '';
     for (const output of this.#outputs) {

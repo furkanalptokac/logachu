@@ -49,6 +49,11 @@ test('TypeScript consumers can import and require the installed package without 
     `
     import Logachu, { loadConfig, logachu, logger as shared, defineConfig, type LogLevel } from 'logachu';
     const config = defineConfig({ level: 'debug', transports: [{ type: 'console' }] });
+    shared.level = 'trace';
+    shared.trace('before');
+    shared.level = 'silent';
+    shared.fatal(new Error('muted'));
+    shared.level = 'info';
     shared.child({service:'api'}).info('shared');
     const level: LogLevel = (await loadConfig()).level;
     if (logachu !== Logachu) throw new Error('Alias mismatch');

@@ -10,7 +10,7 @@ import type {
   LogFormat,
 } from '../../types';
 import { fileOptions, type FileOptions } from './file-options';
-import { CANDIDATES, DEFAULT_CONFIG } from '../../constants';
+import { CANDIDATES, DEFAULT_CONFIG, LEVEL_ORDER } from '../../constants';
 
 export interface LoadOptions {
   cwd?: string;
@@ -173,7 +173,8 @@ function normalize(
   )
     throw new Error('Invalid redact');
   const valid = (value: LogLevel) =>
-    ['debug', 'info', 'warn', 'error'].includes(value);
+    typeof value === 'string' &&
+    Object.prototype.hasOwnProperty.call(LEVEL_ORDER, value);
   if (!valid(level)) {
     throw new Error(`Invalid level: ${level}`);
   }
